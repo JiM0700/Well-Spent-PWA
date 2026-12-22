@@ -37,7 +37,7 @@ function Change({ spent, previous }) {
     <span className={`change-pill ${delta > 0 ? 'increase' : 'decrease'}`}>
       <Icon name={delta > 0 ? 'up' : 'down'} size={13} />
       {previous > 0 ? `${Math.round((Math.abs(delta) / previous) * 100)}%` : money(Math.abs(delta))}
-      <span>{delta === 0 ? 'same as' : delta > 0 ? 'more than' : 'less than'} previous period</span>
+      <span>{delta === 0 ? 'same as' : delta > 0 ? 'more than' : 'less than'} last period</span>
     </span>
   );
 }
@@ -85,9 +85,9 @@ export function Overview({ vault, all, horizon, setHorizon, Heading, Transaction
 
       <div className="quick-dock" role="group" aria-label="Quick actions">
         <button className="dock-pill cyan" onClick={onAdd}><Icon name="plus" size={15} /><span>Quick expense</span></button>
-        <button className="dock-pill magenta" onClick={onCapture}><Icon name="spark" size={15} /><span>Paste UPI / SMS</span></button>
-        <button className="dock-pill violet" onClick={() => onTrends(horizon, null)}><Icon name="trends" size={15} /><span>Deep insights</span></button>
-        <button className="dock-pill gold" onClick={onBills}><Icon name="bills" size={15} /><span>{upcoming.length ? `${upcoming.length} bills due` : 'Bills tracker'}</span></button>
+        <button className="dock-pill pink" onClick={onCapture}><Icon name="spark" size={15} /><span>Paste UPI / SMS</span></button>
+        <button className="dock-pill indigo" onClick={() => onTrends(horizon, null)}><Icon name="trends" size={15} /><span>Deep insights</span></button>
+        <button className="dock-pill emerald" onClick={onBills}><Icon name="bills" size={15} /><span>{upcoming.length ? `${upcoming.length} ${upcoming.length === 1 ? 'bill' : 'bills'} due` : 'Bills tracker'}</span></button>
       </div>
 
       <div className="section-toolbar">
@@ -101,7 +101,7 @@ export function Overview({ vault, all, horizon, setHorizon, Heading, Transaction
       </div>
 
       <div className="overview-grid">
-        <TiltCard className="panel spending-panel prism-border" maxTilt={2.2}>
+        <TiltCard className="panel spending-panel accent-panel" maxTilt={2}>
           <div className="spending-top">
             <div>
               <span className="card-eyebrow">TOTAL SPENT</span>
@@ -118,13 +118,13 @@ export function Overview({ vault, all, horizon, setHorizon, Heading, Transaction
           </div>
           <SpendingChart buckets={buckets} selectionIndex={null} onSelect={index => onTrends(horizon, index)} />
           <div className="chart-panel-footer">
-            <span>Every rupee mapped in real time.</span>
+            <span>On-device telemetry</span>
             <button className="text-button" onClick={() => onTrends(horizon, null)}>Explore insights <Icon name="arrow" size={15} /></button>
           </div>
         </TiltCard>
 
-        <TiltCard className="panel budget-card prism-border" maxTilt={2.5}>
-          <PanelTitle eyebrow="A PLAN WITH BREATHING ROOM" title="Your monthly budget">
+        <TiltCard className="panel budget-card accent-panel" maxTilt={2}>
+          <PanelTitle eyebrow="BREATHING ROOM" title="Monthly budget">
             <div className="budget-head-actions">
               <span className={`status-pill ${budgetStatus.tone}`}>{budgetStatus.label}</span>
               <button className="subtle-icon" onClick={onBudget} aria-label="Edit budget"><Icon name="edit" size={16} /></button>
@@ -204,7 +204,7 @@ export function Overview({ vault, all, horizon, setHorizon, Heading, Transaction
           )}
         </section>
 
-        <TiltCard className="panel capture-panel prism-border" maxTilt={2.5}>
+        <TiltCard className="panel capture-panel accent-panel" maxTilt={2}>
           <span className="capture-icon"><Icon name="spark" size={23} /></span>
           <h2>Less typing. More living.</h2>
           <p>Paste a payment message and we’ll pick out the details. You review, then save.</p>

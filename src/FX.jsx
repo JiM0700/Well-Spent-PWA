@@ -115,13 +115,8 @@ export function BurstOverlay({ burstId }) {
 export function CosmicBackdrop() {
   return (
     <div className="cosmic-backdrop" aria-hidden="true">
-      <div className="aurora-orb orb-1" />
-      <div className="aurora-orb orb-2" />
-      <div className="aurora-orb orb-3" />
+      <div className="aurora-stage" />
       <div className="cyber-grid" />
-      <div className="sparkle-field">
-        <span /><span /><span /><span /><span /><span /><span /><span />
-      </div>
     </div>
   );
 }

@@ -190,7 +190,6 @@ export default function App({bootstrapVault=null,bootstrapPage=null}={}) {
           </>}
         </div>
       </main>
-      {!locked&&<button className="mobile-fab" onClick={()=>open({type:'transaction'})} aria-label="Add transaction"><Icon name="plus" size={22}/></button>}
       {!locked&&<nav className="bottom-nav" aria-label="Mobile navigation">{PAGES.map(nav)}</nav>}
     </div>
     {toast&&!locked&&<div className="toast" role="status" aria-live="polite"><span className="toast-icon"><Icon name="check" size={17}/></span><span>{toast.message}</span>{toast.action&&<button onClick={toast.action.run}>{toast.action.label}</button>}<button className="toast-dismiss" onClick={()=>setToast(null)} aria-label="Dismiss message"><Icon name="close" size={15}/></button></div>}
