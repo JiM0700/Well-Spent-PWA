@@ -1,25 +1,51 @@
+/**
+ * Primary analytical screens:
+ * - Overview: forward-looking financial cockpit (Safe Daily Runway, Burn Rate Pace,
+ *   Savings Rate / Budget Retention, Fixed Bills Load, Fair Elapsed Delta).
+ * - Insights: deep non-redundant diagnostics (Median vs Mean Skew, Top Category
+ *   Concentration, Weekend Intensity, Largest Outlier, Category Movers, Streaks).
+ */
+
 import React, { useEffect, useState } from 'react';
-import { activityDays, budgetStats, categoryTotals, summarize, weekdayTotals } from './analytics.js';
-import { addDays, chartBuckets, dayDiff, fmtDate, inRange, money, periodRange, previousRange, dueDate, localDate } from './vault.js';
-import { ActivityChart, BudgetPaceChart, BudgetRing, CashFlowChart, CategoryChart, WeekdayChart } from './Charts.jsx';
+import {
+  activityDays,
+  budgetStats,
+  categoryDeltas,
+  categoryTotals,
+  comparePeriods,
+  concentrationStats,
+  noSpendStreaks,
+  summarize,
+  weekdayTotals,
+  weekendSplit,
+} from './analytics.js';
+import { pct } from './utils/format.js';
+import {
+  addDays,
+  chartBuckets,
+  dayDiff,
+  dueDate,
+  fmtDate,
+  inRange,
+  localDate,
+  money,
+  periodRange,
+  previousRange,
+} from './vault.js';
+import {
+  ActivityChart,
+  BudgetPaceChart,
+  BudgetRing,
+  CashFlowChart,
+  CategoryChart,
+  WeekdayChart,
+} from './Charts.jsx';
 import Icon from './Icons.jsx';
-import { Segmented } from './UI.jsx';
-import { AnimatedNumber, TiltCard } from './FX.jsx';
+import { AeroProgress, KpiCard, Segmented } from './UI.jsx';
 
-export function Stat({ label, value, note, icon = 'wallet', tone = '', index = 0 }) {
-  return (
-    <TiltCard as="div" className={`metric-card ${tone}`} style={{ '--stagger': `${index * 60}ms` }} maxTilt={4}>
-      <div className="metric-top">
-        <span className="metric-label">{label}</span>
-        <span className="metric-icon"><Icon name={icon} size={17} /></span>
-      </div>
-      <strong className="metric-value" key={String(value)}>{value}</strong>
-      <span className="metric-note">{note}</span>
-    </TiltCard>
-  );
-}
+export const Stat = KpiCard;
 
-function PanelTitle({ eyebrow, title, children }) {
+function PanelHead({ eyebrow, title, children }) {
   return (
     <div className="panel-head">
       <div>
@@ -31,300 +57,578 @@ function PanelTitle({ eyebrow, title, children }) {
   );
 }
 
-function Change({ spent, previous }) {
-  const delta = spent - previous;
-  return (
-    <span className={`change-pill ${delta > 0 ? 'increase' : 'decrease'}`}>
-      <Icon name={delta > 0 ? 'up' : 'down'} size={13} />
-      {previous > 0 ? `${Math.round((Math.abs(delta) / previous) * 100)}%` : money(Math.abs(delta))}
-      <span>{delta === 0 ? 'same as' : delta > 0 ? 'more than' : 'less than'} last period</span>
-    </span>
-  );
-}
-
-export function Overview({ vault, all, horizon, setHorizon, Heading, TransactionList, SpendingChart, upcoming, onAdd, onSearch, onEdit, onDelete, onBills, onTrends, onBudget, onCapture, onDismiss }) {
+/** Overview Control Cockpit */
+export function Overview({
+  vault,
+  all,
+  horizon,
+  Heading,
+  TransactionList,
+  SpendingChart,
+  upcoming,
+  onAdd,
+  onSearch,
+  onEdit,
+  onDelete,
+  onBills,
+  onTrends,
+  onBudget,
+}) {
   const [categoryFilter, setCategoryFilter] = useState('all');
+
   const range = periodRange(vault, horizon);
+  const prevRange = previousRange(horizon, ...range);
   const items = all.filter(t => inRange(t, ...range));
+
   const stats = summarize(items, ...range);
+  const comp = comparePeriods(all, range[0], range[1], prevRange[0], prevRange[1]);
   const budget = budgetStats(vault, all);
-  const prev = previousRange(horizon, ...range);
-  const previous = summarize(all.filter(t => inRange(t, ...prev)), ...prev);
   const totals = categoryTotals(vault, items);
   const buckets = chartBuckets(horizon, ...range, items);
   const activity = (categoryFilter === 'all' ? all : items.filter(t => t.categoryId === categoryFilter)).slice(0, 6);
-  const dueBadge = b => {
-    const d = dayDiff(new Date(), dueDate(b));
-    return d <= 0 ? 'Due today' : d === 1 ? 'Tomorrow' : `In ${d}d`;
+
+  const dueLabel = bill => {
+    const days = dayDiff(new Date(), dueDate(bill));
+    return days <= 0 ? 'Due today' : days === 1 ? 'Tomorrow' : `In ${days}d`;
   };
-  const budgetStatus = !vault.monthlyBudget
-    ? { label: 'Open limit', tone: 'neutral' }
-    : budget.used > 1
-      ? { label: 'Overdrive', tone: 'danger' }
-      : budget.used >= 0.8
-        ? { label: 'Near limit', tone: 'warn' }
-        : { label: 'On track', tone: 'ok' };
+
+  const paceBadge = !vault.monthlyBudget
+    ? { label: 'Open limit', tone: 'accent' }
+    : budget.paceIndex > 1.1
+      ? { label: `${budget.paceIndex.toFixed(2)}× fast`, tone: 'coral' }
+      : budget.paceIndex >= 0.9
+        ? { label: `${budget.paceIndex.toFixed(2)}× on pace`, tone: 'amber' }
+        : { label: `${budget.paceIndex.toFixed(2)}× under`, tone: 'mint' };
+
+  const budgetBarColor =
+    budget.used > 1 ? 'var(--coral)' : budget.used >= 0.8 ? 'var(--amber)' : 'var(--mint)';
+
+  const runwayDisplay = !vault.monthlyBudget
+    ? money(stats.dailyAverage)
+    : money(budget.safeDailyBudget);
+
+  const runwayNote = !vault.monthlyBudget
+    ? 'Avg daily spend (no limit set)'
+    : `Today left: ${money(budget.todayRemaining)}`;
+
+  const savingsDisplay =
+    stats.savingsRate !== null
+      ? pct(stats.savingsRate)
+      : vault.monthlyBudget > 0
+        ? pct(Math.max(0, 100 - budget.used * 100))
+        : '—';
+
+  const savingsNote =
+    stats.savingsRate !== null
+      ? `Net ${money(stats.net, { signed: true })} this period`
+      : vault.monthlyBudget > 0
+        ? 'Cycle budget retained'
+        : 'Log income for savings rate';
+
+  const fixedDisplay =
+    vault.monthlyBudget > 0 ? pct(budget.billsShare) : money(budget.billsTotal);
+
+  const fixedNote =
+    budget.billsUnpaid > 0
+      ? `${money(budget.billsUnpaid)} unpaid · ${money(budget.freeBudget)} free`
+      : `${(vault.recurringBills || []).length} ${(vault.recurringBills || []).length === 1 ? 'bill' : 'bills'} · ${money(budget.billsTotal)}/mo`;
+
+  const runwayDaysText = !vault.monthlyBudget
+    ? 'Unlimited'
+    : budget.runwayDays === null
+      ? `${budget.remainingDays}d left`
+      : budget.runwayDays >= budget.remainingDays
+        ? 'Lasts cycle'
+        : `${Math.floor(budget.runwayDays)}d at burn`;
 
   return (
     <>
-      <Heading kicker="YOUR PERSONAL FINANCE SPACE" title="Your money, at a glance." description="A clearer picture of today. A little more room for tomorrow.">
-        <button className="button secondary" onClick={onSearch}><Icon name="activity" size={17} />Transactions</button>
-        <button className="button neon-cta" onClick={onAdd}><Icon name="plus" size={18} />Add transaction</button>
+      <Heading
+        kicker="Overview · Control Cockpit"
+        title="Your money, at a glance."
+        description="Forward-looking pacing, safe daily runway, and real-time cash commitments."
+      >
+        <button type="button" className="button secondary" onClick={onSearch}>
+          <Icon name="activity" size={16} />
+          Ledger
+        </button>
+        <button type="button" className="button" onClick={onAdd}>
+          <Icon name="plus" size={17} />
+          Add transaction
+        </button>
       </Heading>
 
       {!all.length && (
         <div className="welcome-strip">
-          <span className="welcome-icon"><Icon name="spark" /></span>
+          <span className="kpi-icon">
+            <Icon name="spark" size={18} />
+          </span>
           <div>
-            <strong>Your fresh start looks electric.</strong>
-            <span>Add your first transaction to light up your personal spending telemetry.</span>
+            <strong>Ready for takeoff</strong>
+            <span>Log your first expense or income to activate live pacing and runway telemetry.</span>
           </div>
-          <button className="text-button" onClick={onAdd}>Let’s begin <Icon name="arrow" size={17} /></button>
+          <button type="button" className="text-button" onClick={onAdd}>
+            Add entry <Icon name="arrow" size={15} />
+          </button>
         </div>
       )}
 
-      <div className="quick-dock" role="group" aria-label="Quick actions">
-        <button className="dock-pill cyan" onClick={onAdd}><Icon name="plus" size={15} /><span>Quick expense</span></button>
-        <button className="dock-pill pink" onClick={onCapture}><Icon name="spark" size={15} /><span>Paste UPI / SMS</span></button>
-        <button className="dock-pill indigo" onClick={() => onTrends(horizon, null)}><Icon name="trends" size={15} /><span>Deep insights</span></button>
-        <button className="dock-pill emerald" onClick={onBills}><Icon name="bills" size={15} /><span>{upcoming.length ? `${upcoming.length} ${upcoming.length === 1 ? 'bill' : 'bills'} due` : 'Bills tracker'}</span></button>
-      </div>
-
-      <div className="section-toolbar">
-        <div><span className="live-dot" />Live pulse</div>
-        <Segmented
-          label="Overview period"
-          options={[{ value: 'Today', label: 'Today' }, { value: 'Week', label: 'This week' }, { value: 'Month', label: 'This month' }]}
-          value={horizon}
-          onChange={p => { setHorizon(p); setCategoryFilter('all'); }}
-        />
-      </div>
-
-      <div className="overview-grid">
-        <TiltCard className="panel spending-panel accent-panel" maxTilt={2}>
-          <div className="spending-top">
+      {/* Primary Hero Row */}
+      <div className="hero-grid">
+        <section className="panel hero-panel">
+          <div className="hero-top">
             <div>
-              <span className="card-eyebrow">TOTAL SPENT</span>
-              <strong className="hero-amount">
-                <AnimatedNumber value={stats.spent} format={money} />
-              </strong>
-              <Change spent={stats.spent} previous={previous.spent} />
+              <span className="card-eyebrow">Total spent · {horizon}</span>
+              <strong className="hero-amount">{money(stats.spent)}</strong>
+              <div className="delta-row">
+                <span className={`pill-badge ${comp.delta > 0 ? 'coral' : comp.delta < 0 ? 'mint' : ''}`}>
+                  {comp.delta !== 0 && <Icon name={comp.delta > 0 ? 'up' : 'down'} size={12} />}
+                  {comp.deltaPct !== null ? pct(Math.abs(comp.deltaPct)) : money(Math.abs(comp.delta))}
+                  {' '}
+                  {comp.delta === 0 ? 'flat' : comp.delta > 0 ? 'higher' : 'lower'}
+                </span>
+                <span className="muted">
+                  vs first {comp.comparableDays}d of prior period ({money(comp.previousSpent)})
+                </span>
+              </div>
             </div>
-            <span className="period-badge">
-              <Icon name="calendar" size={14} />
+            <span className="pill-badge">
+              <Icon name="calendar" size={13} />
               {fmtDate(range[0])}
               {horizon !== 'Today' ? ` – ${fmtDate(addDays(range[1], -1))}` : ''}
             </span>
           </div>
-          <SpendingChart buckets={buckets} selectionIndex={null} onSelect={index => onTrends(horizon, index)} />
-          <div className="chart-panel-footer">
-            <span>On-device telemetry</span>
-            <button className="text-button" onClick={() => onTrends(horizon, null)}>Explore insights <Icon name="arrow" size={15} /></button>
-          </div>
-        </TiltCard>
 
-        <TiltCard className="panel budget-card accent-panel" maxTilt={2}>
-          <PanelTitle eyebrow="BREATHING ROOM" title="Monthly budget">
-            <div className="budget-head-actions">
-              <span className={`status-pill ${budgetStatus.tone}`}>{budgetStatus.label}</span>
-              <button className="subtle-icon" onClick={onBudget} aria-label="Edit budget"><Icon name="edit" size={16} /></button>
-            </div>
-          </PanelTitle>
-          <div className="budget-body">
-            <BudgetRing used={budget.used} budget={vault.monthlyBudget} spent={budget.spent} />
-            <div>
-              <span className="metric-label">{!vault.monthlyBudget ? 'SPENT THIS CYCLE' : budget.remaining < 0 ? 'OVER BUDGET' : 'LEFT TO SPEND'}</span>
-              <strong className={`budget-remaining ${vault.monthlyBudget > 0 && budget.remaining < 0 ? 'negative' : ''}`}>
-                <AnimatedNumber value={vault.monthlyBudget ? Math.abs(budget.remaining) : budget.spent} format={money} />
-              </strong>
-              <span className="muted">{vault.monthlyBudget ? `of ${money(vault.monthlyBudget)} budget` : 'No monthly limit set'}</span>
-            </div>
-          </div>
-          <div className="budget-divider" />
-          <div className="budget-detail"><span>Daily budget remaining</span><strong>{vault.monthlyBudget ? money(budget.allowance) : '—'}</strong></div>
-          <div className="budget-detail"><span>Days left in cycle</span><strong>{budget.remainingDays}</strong></div>
-          <div className="budget-cycle"><Icon name="calendar" size={14} />{fmtDate(budget.start)} – {fmtDate(addDays(budget.end, -1))}</div>
-        </TiltCard>
-      </div>
+          <SpendingChart buckets={buckets} selectionIndex={null} onSelect={idx => onTrends(horizon, idx)} />
 
-      <div className="stats-row">
-        <Stat index={0} label="Daily average" value={<AnimatedNumber value={stats.dailyAverage} format={money} />} note={`Across ${stats.elapsedDays} elapsed ${stats.elapsedDays === 1 ? 'day' : 'days'}`} icon="trends" />
-        <Stat index={1} label="Income / refunds" value={<AnimatedNumber value={stats.income} format={money} />} note="Recorded in this period" icon="down" tone="mint-metric" />
-        <Stat index={2} label="No-spend days" value={<AnimatedNumber value={stats.noSpendDays} format={v => String(Math.round(v))} />} note="Days with no recorded expenses" icon="spark" tone="lavender-metric" />
-        <Stat index={3} label="Average purchase" value={<AnimatedNumber value={stats.average} format={money} />} note={`${stats.expenseCount} ${stats.expenseCount === 1 ? 'expense' : 'expenses'} this period`} icon="wallet" tone="peach-metric" />
-      </div>
-
-      <div className="content-grid dashboard-details">
-        <section className="panel activity-panel">
-          <PanelTitle eyebrow="THE EVERYDAY DETAILS" title={categoryFilter === 'all' ? 'Recent activity' : 'Category activity'}>
-            <button className="text-button" onClick={categoryFilter === 'all' ? onSearch : () => setCategoryFilter('all')}>
-              {categoryFilter === 'all' ? 'View all' : 'Clear filter'}
-              <Icon name="arrow" size={15} />
+          <div className="hero-footer">
+            <span>{stats.expenseCount} expense {stats.expenseCount === 1 ? 'entry' : 'entries'} · Income {money(stats.income)}</span>
+            <button type="button" className="text-button" onClick={() => onTrends(horizon, null)}>
+              Open diagnostics <Icon name="arrow" size={14} />
             </button>
-          </PanelTitle>
-          <TransactionList vault={vault} items={activity} onEdit={onEdit} onDelete={onDelete} empty="Your next chapter starts with a transaction." />
-          <button className="add-entry" onClick={onAdd}><Icon name="plus" size={17} />Add a little detail to your day</button>
+          </div>
         </section>
-        <section className="panel">
-          <PanelTitle eyebrow="WHERE IT ALL GOES" title="Spending mix">
-            <span className="small-badge">{horizon === 'Today' ? 'Today' : `This ${horizon.toLowerCase()}`}</span>
-          </PanelTitle>
-          <CategoryChart totals={totals} total={stats.spent} selected={categoryFilter} onSelect={setCategoryFilter} />
-        </section>
-      </div>
 
-      <div className="content-grid bottom-details">
-        <section className="panel">
-          <PanelTitle eyebrow="ONE LESS THING TO REMEMBER" title="Coming up">
-            <button className="text-button" onClick={onBills}>All bills <Icon name="arrow" size={15} /></button>
-          </PanelTitle>
-          {upcoming.length ? (
-            upcoming.slice(0, 3).map(b => (
-              <button className="upcoming-row" key={b.id} onClick={onBills}>
-                <span className="bill-date">
-                  <small>{fmtDate(dueDate(b), { month: 'short' })}</small>
-                  <strong>{fmtDate(dueDate(b), { day: 'numeric' })}</strong>
-                </span>
-                <span>
-                  <strong>{b.title}</strong>
-                  <small>Due {fmtDate(dueDate(b), { weekday: 'long' })} <span className="due-pill">{dueBadge(b)}</span></small>
-                </span>
-                <strong>{money(b.amount)}</strong>
-                <Icon name="chevron" size={15} />
+        <section className="panel budget-card">
+          <PanelHead eyebrow="Cycle envelope" title="Monthly budget">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span className={`pill-badge ${paceBadge.tone}`}>{paceBadge.label}</span>
+              <button type="button" className="subtle-icon" onClick={onBudget} aria-label="Edit budget">
+                <Icon name="edit" size={15} />
               </button>
-            ))
-          ) : (
-            <div className="quiet-empty">
-              <span className="empty-icon"><Icon name="check" /></span>
-              <div>
-                <strong>A little breathing room.</strong>
-                <p>No unpaid bills due in the next seven days.</p>
-              </div>
+            </div>
+          </PanelHead>
+
+          <div className="budget-body">
+            <BudgetRing used={budget.used} budget={vault.monthlyBudget} />
+            <div>
+              <span className="card-eyebrow">
+                {!vault.monthlyBudget ? 'Spent this cycle' : budget.remaining < 0 ? 'Over budget' : 'Remaining'}
+              </span>
+              <strong className={`budget-remaining ${vault.monthlyBudget > 0 && budget.remaining < 0 ? 'negative' : ''}`}>
+                {money(vault.monthlyBudget ? Math.abs(budget.remaining) : budget.spent)}
+              </strong>
+              <span className="muted">
+                {vault.monthlyBudget ? `of ${money(vault.monthlyBudget)} limit` : 'Set a limit in Settings'}
+              </span>
+            </div>
+          </div>
+
+          {vault.monthlyBudget > 0 && (
+            <div style={{ marginBottom: 14 }}>
+              <AeroProgress
+                value={budget.spent}
+                max={vault.monthlyBudget}
+                color={budgetBarColor}
+                label="Monthly budget usage"
+              />
             </div>
           )}
-        </section>
 
-        <TiltCard className="panel capture-panel accent-panel" maxTilt={2}>
-          <span className="capture-icon"><Icon name="spark" size={23} /></span>
-          <h2>Less typing. More living.</h2>
-          <p>Paste a payment message and we’ll pick out the details. You review, then save.</p>
-          <button className="button secondary small" onClick={onCapture}>Paste a payment <Icon name="arrow" size={15} /></button>
-          {(vault.pendingCaptures || []).map(p => (
-            <div className="pending-row" key={p.id}>
-              <div>
-                <strong>{p.title || 'Payment to review'}</strong>
-                <small>{p.amount ? money(p.amount) : 'Amount needed'}</small>
-              </div>
-              <button className="text-button" onClick={() => onEdit(null, p)}>Review</button>
-              <button className="subtle-icon" aria-label={`Dismiss ${p.title || 'payment'}`} onClick={() => onDismiss(p.id)}><Icon name="close" size={16} /></button>
+          <div className="budget-kv-list">
+            <div className="budget-kv">
+              <span>Forecast cycle-end</span>
+              <strong>{budget.forecast === null ? '—' : money(budget.forecast)}</strong>
             </div>
-          ))}
-        </TiltCard>
+            <div className="budget-kv">
+              <span>Budget runway</span>
+              <strong>{runwayDaysText}</strong>
+            </div>
+            <div className="budget-kv">
+              <span>Cycle window</span>
+              <strong>{fmtDate(budget.start)} – {fmtDate(addDays(budget.end, -1))}</strong>
+            </div>
+          </div>
+        </section>
       </div>
 
-      <div className="page-footnote"><Icon name="shield" size={14} />A private space for your financial life. Saved on this device.</div>
+      {/* High-Signal Non-Redundant Cockpit KPIs */}
+      <div className="kpi-grid">
+        <KpiCard label="Safe daily runway" value={runwayDisplay} note={runwayNote} icon="clock" tone="accent" />
+        <KpiCard
+          label="Burn pace index"
+          value={vault.monthlyBudget > 0 ? `${budget.paceIndex.toFixed(2)}×` : '—'}
+          note={vault.monthlyBudget > 0 ? `Expected ${money(budget.expectedToDate)} to date` : 'Set budget to track pace'}
+          icon="gauge"
+          tone={budget.paceIndex > 1.1 ? 'coral' : budget.paceIndex >= 0.9 ? 'amber' : 'mint'}
+        />
+        <KpiCard
+          label={stats.savingsRate !== null ? 'Savings rate' : 'Budget retained'}
+          value={savingsDisplay}
+          note={savingsNote}
+          icon="percent"
+          tone="mint"
+        />
+        <KpiCard
+          label="Fixed bills load"
+          value={fixedDisplay}
+          note={fixedNote}
+          icon="layers"
+          tone="iris"
+        />
+      </div>
+
+      {/* Detail Split: Recent Ledger + Category Mix */}
+      <div className="two-col-grid">
+        <section className="panel">
+          <PanelHead eyebrow="Ledger feed" title={categoryFilter === 'all' ? 'Recent activity' : 'Filtered category'}>
+            <button
+              type="button"
+              className="text-button"
+              onClick={categoryFilter === 'all' ? onSearch : () => setCategoryFilter('all')}
+            >
+              {categoryFilter === 'all' ? 'View all' : 'Clear filter'}
+              <Icon name="arrow" size={14} />
+            </button>
+          </PanelHead>
+          <TransactionList
+            vault={vault}
+            items={activity}
+            onEdit={onEdit}
+            onDelete={onDelete}
+            empty="Add a transaction to populate your feed."
+          />
+        </section>
+
+        <div style={{ display: 'grid', gap: 16, alignContent: 'start' }}>
+          <section className="panel">
+            <PanelHead eyebrow="Where money flows" title="Spending mix">
+              <span className="pill-badge">{horizon}</span>
+            </PanelHead>
+            <CategoryChart totals={totals} total={stats.spent} selected={categoryFilter} onSelect={setCategoryFilter} />
+          </section>
+
+          <section className="panel">
+            <PanelHead eyebrow="Due within 7 days" title="Upcoming bills">
+              <button type="button" className="text-button" onClick={onBills}>
+                All bills <Icon name="arrow" size={14} />
+              </button>
+            </PanelHead>
+            {upcoming.length ? (
+              upcoming.slice(0, 3).map(bill => (
+                <button type="button" className="upcoming-row" key={bill.id} onClick={onBills}>
+                  <span className="bill-date">
+                    <small>{fmtDate(dueDate(bill), { month: 'short' })}</small>
+                    <strong>{fmtDate(dueDate(bill), { day: 'numeric' })}</strong>
+                  </span>
+                  <span className="upcoming-info">
+                    <strong>{bill.title}</strong>
+                    <small>
+                      {fmtDate(dueDate(bill), { weekday: 'short' })}
+                      <span className="pill-badge amber" style={{ padding: '1px 7px', fontSize: 10 }}>
+                        {dueLabel(bill)}
+                      </span>
+                    </small>
+                  </span>
+                  <strong>{money(bill.amount)}</strong>
+                  <Icon name="chevron" size={15} />
+                </button>
+              ))
+            ) : (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 0' }}>
+                <span className="kpi-icon" style={{ '--tone-soft': 'var(--mint-soft)', '--tone-color': 'var(--mint)' }}>
+                  <Icon name="check" size={17} />
+                </span>
+                <div>
+                  <strong style={{ fontSize: 13 }}>All clear ahead</strong>
+                  <div className="muted">No unpaid bills due in the next 7 days.</div>
+                </div>
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
     </>
   );
 }
 
-export function Insights({ vault, all, period, setPeriod, start, setStart, end, setEnd, trendCat, setTrendCat, chartIndex, setChartIndex, Heading, TransactionList, SpendingChart, onEdit, onDelete }) {
+/** Deep Diagnostic Insights View (Zero Redundancy with Overview KPIs) */
+export function Insights({
+  vault,
+  all,
+  period,
+  setPeriod,
+  start,
+  setStart,
+  end,
+  setEnd,
+  trendCat,
+  setTrendCat,
+  chartIndex,
+  setChartIndex,
+  Heading,
+  TransactionList,
+  SpendingChart,
+  onEdit,
+  onDelete,
+}) {
   const [ledgerLimit, setLedgerLimit] = useState(8);
   useEffect(() => setLedgerLimit(8), [period, start, end, trendCat, chartIndex]);
+
   const range = periodRange(vault, period, start, end);
+  const prevRange = previousRange(period, ...range);
   const items = all.filter(t => inRange(t, ...range));
+  const prevItems = all.filter(t => inRange(t, ...prevRange));
+
   const stats = summarize(items, ...range);
-  const previous = previousRange(period, ...range);
-  const prev = summarize(all.filter(t => inRange(t, ...previous)), ...previous);
+  const totals = categoryTotals(vault, items);
+  const deltas = categoryDeltas(vault, items, prevItems);
+  const conc = concentrationStats(totals, stats.spent);
+  const weekdays = weekdayTotals(items, ...range);
+  const split = weekendSplit(weekdays);
+  const calendar = activityDays(all);
+  const streaks = noSpendStreaks(calendar);
   const buckets = chartBuckets(period, ...range, items);
   const bucket = chartIndex === null ? null : buckets[chartIndex];
   const ledger = (bucket ? bucket.items : items).filter(t => trendCat === 'all' || t.categoryId === trendCat);
   const budget = budgetStats(vault, all);
-  const totals = categoryTotals(vault, items);
-  const choosePeriod = p => {
-    setPeriod(p);
+
+  const choosePeriod = next => {
+    setPeriod(next);
     setChartIndex(null);
     setTrendCat('all');
-    if (p === 'Custom' && !start) {
+    if (next === 'Custom' && !start) {
       setStart(localDate(addDays(new Date(), -29)));
       setEnd(localDate(new Date()));
     }
   };
+
   return (
     <>
-      <Heading kicker="THE PATTERNS BEHIND THE PURCHASES" title="See the bigger picture." description="Explore your habits, spot the patterns, and find your balance." />
+      <Heading
+        kicker="Insights · Diagnostic Lab"
+        title="Patterns behind the spending."
+        description="Skew, concentration, weekend intensity, streaks, and category shifts."
+      />
+
       <div className="insights-toolbar">
-        <Segmented label="Insights period" options={['Today', 'Week', 'Month', 'Quarter', 'Year', 'Custom']} value={period} onChange={choosePeriod} />
-        <span className="muted date-range">{fmtDate(range[0], { month: 'short', day: 'numeric', year: 'numeric' })} – {fmtDate(addDays(range[1], -1), { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+        <Segmented
+          label="Insights period"
+          options={['Today', 'Week', 'Month', 'Quarter', 'Year', 'Custom']}
+          value={period}
+          onChange={choosePeriod}
+        />
+        <span className="pill-badge">
+          {fmtDate(range[0], { month: 'short', day: 'numeric', year: 'numeric' })} –{' '}
+          {fmtDate(addDays(range[1], -1), { month: 'short', day: 'numeric', year: 'numeric' })}
+        </span>
       </div>
+
       {period === 'Custom' && (
         <div className="range-row">
-          <label>From<input className="input" aria-label="Start date" type="date" max={end || undefined} value={start} onChange={e => { setStart(e.target.value); setChartIndex(null); }} /></label>
-          <label>To<input className="input" aria-label="End date" type="date" min={start} value={end} onChange={e => { setEnd(e.target.value); setChartIndex(null); }} /></label>
+          <label>
+            From
+            <input
+              className="input"
+              aria-label="Start date"
+              type="date"
+              max={end || undefined}
+              value={start}
+              onChange={e => {
+                setStart(e.target.value);
+                setChartIndex(null);
+              }}
+            />
+          </label>
+          <label>
+            To
+            <input
+              className="input"
+              aria-label="End date"
+              type="date"
+              min={start}
+              value={end}
+              onChange={e => {
+                setEnd(e.target.value);
+                setChartIndex(null);
+              }}
+            />
+          </label>
         </div>
       )}
-      <div className="stats-row">
-        <Stat index={0} label="Total spent" value={<AnimatedNumber value={stats.spent} format={money} />} note={`${money(Math.abs(stats.spent - prev.spent))} ${stats.spent >= prev.spent ? 'more' : 'less'} than previous period`} icon="wallet" />
-        <Stat index={1} label="Net cash flow" value={`${stats.net < 0 ? '−' : ''}${money(Math.abs(stats.net))}`} note="Income / refunds minus expenses" icon="trends" tone="mint-metric" />
-        <Stat index={2} label="Largest purchase" value={<AnimatedNumber value={stats.largest} format={money} />} note="Single expense in this period" icon="up" tone="peach-metric" />
-        <Stat index={3} label="No-spend days" value={<AnimatedNumber value={stats.noSpendDays} format={v => String(Math.round(v))} />} note="Days with no recorded expenses" icon="spark" tone="lavender-metric" />
+
+      {/* Diagnostic KPIs (distinct from Overview!) */}
+      <div className="kpi-grid">
+        <KpiCard
+          label="Median purchase"
+          value={money(stats.median)}
+          note={`Mean ${money(stats.average)} · ${stats.skewRatio > 1.45 ? 'spike-driven' : 'balanced'}`}
+          icon="gauge"
+          tone="sky"
+        />
+        <KpiCard
+          label="Top category share"
+          value={pct(conc.topShare)}
+          note={`${conc.topName} · Top 3: ${pct(conc.top3Share)}`}
+          icon="layers"
+          tone="iris"
+        />
+        <KpiCard
+          label="Weekend intensity"
+          value={split.multiplier > 0 ? `${split.multiplier.toFixed(1)}×` : '—'}
+          note={`Wknd ${money(split.weekendAvg)} vs Wkdy ${money(split.weekdayAvg)}`}
+          icon="flame"
+          tone={split.multiplier > 1.4 ? 'amber' : 'mint'}
+        />
+        <KpiCard
+          label="Largest outlier"
+          value={money(stats.largest)}
+          note={stats.spent > 0 ? `${pct(stats.largestShare)} of period spend` : 'No expenses recorded'}
+          icon="up"
+          tone="coral"
+        />
       </div>
-      <div className="content-grid insights-primary">
+
+      {/* Primary Charts */}
+      <div className="two-col-grid">
         <section className="panel">
-          <PanelTitle eyebrow="A MOMENT-BY-MOMENT VIEW" title="Spending over time">
-            {bucket && <button className="text-button" onClick={() => setChartIndex(null)}>Clear selection</button>}
-          </PanelTitle>
+          <PanelHead eyebrow="Trajectory" title="Spending over time">
+            {bucket && (
+              <button type="button" className="text-button" onClick={() => setChartIndex(null)}>
+                Clear point
+              </button>
+            )}
+          </PanelHead>
           <SpendingChart buckets={buckets} selectionIndex={chartIndex} onSelect={setChartIndex} />
         </section>
+
         <section className="panel">
-          <PanelTitle eyebrow="THE SHAPE OF YOUR SPENDING" title="Category breakdown" />
+          <PanelHead eyebrow="Composition" title="Category breakdown" />
           <CategoryChart totals={totals} total={stats.spent} selected={trendCat} onSelect={setTrendCat} />
         </section>
       </div>
-      <div className="content-grid equal-columns">
+
+      {/* Cash flow & Weekday rhythm */}
+      <div className="equal-grid">
         <section className="panel">
-          <PanelTitle eyebrow="WHAT COMES IN. WHAT GOES OUT." title="Cash flow" />
+          <PanelHead eyebrow="Inflow vs outflow" title="Cash flow" />
           <CashFlowChart buckets={buckets} />
         </section>
+
         <section className="panel">
-          <PanelTitle eyebrow="FIND YOUR WEEKLY RHYTHM" title="Spending by weekday" />
-          <WeekdayChart days={weekdayTotals(items, ...range)} />
+          <PanelHead eyebrow="Weekly rhythm" title="Spending by weekday" />
+          <WeekdayChart days={weekdays} split={split} />
         </section>
       </div>
-      <div className="content-grid equal-columns">
+
+      {/* Budget pace & 12-week Heatmap */}
+      <div className="equal-grid">
         <section className="panel">
-          <PanelTitle eyebrow="YOUR CURRENT BUDGET CYCLE" title="Are you on pace?" />
+          <PanelHead eyebrow="Active cycle" title="Budget pace curve" />
           <BudgetPaceChart budget={budget} />
           <div className="forecast-strip">
-            <span>Estimated cycle-end spend<strong>{budget.forecast === null ? 'Add expenses to see a forecast' : money(budget.forecast)}</strong></span>
-            <small>Estimate from recorded daily spending so far.</small>
+            <span>
+              Projected cycle-end
+              <strong>{budget.forecast === null ? '—' : money(budget.forecast)}</strong>
+            </span>
+            {budget.projectedDelta !== null && (
+              <span className={`pill-badge ${budget.projectedDelta > 0 ? 'coral' : 'mint'}`}>
+                {budget.projectedDelta > 0 ? 'Over by ' : 'Under by '}
+                {money(Math.abs(budget.projectedDelta))}
+              </span>
+            )}
           </div>
         </section>
+
         <section className="panel">
-          <PanelTitle eyebrow="SMALL HABITS, OVER TIME" title="Your spending calendar" />
-          <ActivityChart days={activityDays(all)} />
-          <div className="insight-note">
-            <Icon name="spark" size={20} />
-            <p>Every square tells a little story. Brighter neon cells show heavier spending. Dark cells have no recorded expenses.</p>
-          </div>
+          <PanelHead eyebrow="Habit heatmap" title="12-week consistency" />
+          <ActivityChart days={calendar} streaks={streaks} />
         </section>
       </div>
-      <section className="panel page-panel">
-        <PanelTitle eyebrow="EVERY DETAIL, ALL TOGETHER" title="Transaction ledger">
-          {(bucket || trendCat !== 'all') && <button className="text-button" onClick={() => { setChartIndex(null); setTrendCat('all'); }}>Clear filters</button>}
-        </PanelTitle>
-        <div className="ledger-summary">
-          <span>{ledger.length} transactions{bucket ? ` · ${fmtDate(bucket.a)} selected` : ''}{trendCat !== 'all' ? ` · ${totals.find(c => c.id === trendCat)?.name || trendCat}` : ''}</span>
-          <span>{money(summarize(ledger, ...range).spent)} spent</span>
+
+      {/* Category Movers */}
+      {deltas.length > 0 && (
+        <section className="panel" style={{ marginTop: 16 }}>
+          <PanelHead eyebrow="Period shift" title="Biggest category movers" />
+          <div>
+            {deltas.slice(0, 5).map(row => (
+              <div className="delta-row-item" key={row.id}>
+                <span className="cat-icon" style={{ '--cat-color': row.color, width: 32, height: 32, borderRadius: 10 }}>
+                  <Icon name={row.delta > 0 ? 'up' : 'down'} size={15} />
+                </span>
+                <div className="delta-info">
+                  <strong>{row.name}</strong>
+                  <small>
+                    Current {money(row.current)} · Prior {money(row.previous)}
+                  </small>
+                </div>
+                <div className={`delta-amount ${row.delta > 0 ? 'negative' : 'positive'}`}>
+                  {money(row.delta, { signed: true })}
+                  {row.deltaPct !== null && (
+                    <div className="muted">{pct(row.deltaPct, { signed: true })}</div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Drill-down Ledger */}
+      <section className="panel" style={{ marginTop: 16 }}>
+        <PanelHead eyebrow="Drill-down" title="Filtered ledger">
+          {(bucket || trendCat !== 'all') && (
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => {
+                setChartIndex(null);
+                setTrendCat('all');
+              }}
+            >
+              Clear filters
+            </button>
+          )}
+        </PanelHead>
+        <div className="summary-strip">
+          <span>
+            Entries<strong>{ledger.length}</strong>
+          </span>
+          <span>
+            Out<strong>{money(summarize(ledger, ...range).spent)}</strong>
+          </span>
+          <span>
+            In<strong className="positive">{money(summarize(ledger, ...range).income)}</strong>
+          </span>
         </div>
-        <TransactionList vault={vault} items={ledger.slice(0, ledgerLimit)} onEdit={onEdit} onDelete={onDelete} empty="No transactions in this selection." />
+        <TransactionList
+          vault={vault}
+          items={ledger.slice(0, ledgerLimit)}
+          onEdit={onEdit}
+          onDelete={onDelete}
+          empty="No transactions match this selection."
+        />
         {ledger.length > ledgerLimit && (
           <div className="load-more">
-            <span>Showing {ledgerLimit} of {ledger.length} transactions</span>
-            <button className="button secondary small" onClick={() => setLedgerLimit(n => n + 20)}>Show more <Icon name="plus" size={14} /></button>
+            <span>
+              Showing {ledgerLimit} of {ledger.length}
+            </span>
+            <button type="button" className="button secondary small" onClick={() => setLedgerLimit(n => n + 20)}>
+              Show more
+            </button>
           </div>
         )}
       </section>
-      <div className="page-footnote"><Icon name="shield" size={14} />All insights are calculated privately on your device.</div>
     </>
   );
 }

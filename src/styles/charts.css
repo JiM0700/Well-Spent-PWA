@@ -1,0 +1,419 @@
+/**
+ * Data visualization styles — crisp pop colors, legible labels, clean alignment.
+ */
+
+.chart-block {
+  min-width: 0;
+  margin-top: var(--s-3);
+}
+
+.chart-shell {
+  position: relative;
+  width: 100%;
+  height: 210px;
+}
+
+.chart-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.chart-grid-line {
+  stroke: var(--line);
+  stroke-width: 1;
+  stroke-dasharray: 3 5;
+}
+
+.chart-line {
+  fill: none;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: line-draw 780ms var(--ease) both;
+}
+
+.chart-crosshair-line {
+  position: absolute;
+  top: 24px;
+  bottom: 34px;
+  width: 0;
+  border-left: 1px dashed var(--accent);
+  opacity: 0.5;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.chart-point-dot {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--surface-solid);
+  border: 2.5px solid var(--accent);
+  box-shadow: 0 0 0 5px var(--accent-soft);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.chart-scale {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--subtle);
+  pointer-events: none;
+}
+
+.chart-axis {
+  position: absolute;
+  bottom: 2px;
+  left: 3.2%;
+  right: 3.2%;
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--subtle);
+  pointer-events: none;
+}
+
+.chart-targets {
+  position: absolute;
+  inset: 22px 0 24px;
+  display: grid;
+}
+
+.chart-target {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border-radius: 4px;
+}
+.chart-target:hover { background: var(--accent-soft); opacity: 0.45; }
+.chart-target.selected { background: var(--accent-soft); }
+
+.chart-tooltip {
+  position: absolute;
+  z-index: 2;
+  top: 22px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 108px;
+  padding: 8px 12px;
+  border-radius: var(--r-md);
+  background: var(--glass-popover);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-card);
+  pointer-events: none;
+  font-size: 10.5px;
+}
+.chart-tooltip span, .chart-tooltip small { color: var(--muted); }
+.chart-tooltip strong { font-size: 13px; color: var(--ink); }
+
+.chart-hint {
+  margin: 6px 0 0;
+  font-size: 10.5px;
+  color: var(--subtle);
+  text-align: center;
+}
+
+/* Budget Ring */
+.budget-ring {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  flex-shrink: 0;
+}
+.budget-ring svg {
+  width: 100%;
+  height: 100%;
+}
+.budget-ring circle {
+  fill: none;
+  stroke-width: 10;
+  stroke-linecap: round;
+}
+.ring-track { stroke: var(--track); }
+.ring-fill { transition: stroke-dasharray 650ms var(--ease); }
+.budget-ring-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.budget-ring-center strong { font-size: 22px; font-weight: 800; letter-spacing: -0.03em; }
+.budget-ring-center span { font-size: 10.5px; color: var(--muted); }
+
+/* Category Donut + Progress Legend */
+.category-chart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.donut-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 196px;
+  aspect-ratio: 1;
+  margin: 0 auto;
+}
+.donut { width: 100%; height: 100%; }
+.donut-segment { transition: stroke-width 200ms var(--ease), opacity 180ms ease; }
+.donut-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 32px;
+  pointer-events: none;
+}
+.donut-center span { font-size: 11px; color: var(--muted); }
+.donut-center strong { font-size: 20px; font-weight: 800; letter-spacing: -0.03em; margin: 2px 0; }
+.donut-center small { font-size: 10.5px; color: var(--subtle); }
+
+.category-legend { display: grid; gap: 4px; }
+.legend-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  text-align: left;
+  font-size: var(--text-sm);
+}
+.legend-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--share, 0%);
+  background: var(--cat-color, var(--accent));
+  opacity: 0.13;
+  transition: width 500ms var(--ease);
+  pointer-events: none;
+}
+.legend-row:hover .legend-bar, .legend-row.selected .legend-bar { opacity: 0.24; }
+.legend-row.selected { box-shadow: inset 0 0 0 1px var(--cat-color, var(--accent)); }
+.legend-row > i { position: relative; width: 9px; height: 9px; border-radius: 3px; flex-shrink: 0; }
+.legend-row > span:not(.legend-bar) { position: relative; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.legend-row strong { position: relative; font-weight: 700; white-space: nowrap; }
+.legend-row small { position: relative; min-width: 32px; text-align: right; color: var(--muted); font-size: var(--text-xs); }
+
+/* Cash Flow & Weekday Bars */
+.chart-key {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  margin-bottom: var(--s-3);
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.chart-key span { display: inline-flex; align-items: center; gap: 6px; }
+.key-dot { width: 9px; height: 9px; border-radius: 3px; }
+.income-dot { background: var(--mint); }
+.expense-dot { background: var(--coral); }
+.target-dot { background: var(--subtle); }
+
+.cashflow-chart {
+  height: 184px;
+  border-bottom: 1px solid var(--line);
+  background: repeating-linear-gradient(to top, transparent 0, transparent 53px, var(--line) 54px, transparent 55px);
+}
+.bar-grid {
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(var(--bar-count), minmax(0, 1fr));
+  gap: 4px;
+}
+.bar-column {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 0 2px;
+  border-radius: 6px;
+}
+.bar-column:hover, .bar-column.active { background: var(--surface-hover); }
+.bar-pair {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3px;
+  min-height: 0;
+}
+.cash-bar {
+  width: 40%;
+  max-width: 16px;
+  min-height: 3px;
+  border-radius: 4px 4px 1px 1px;
+  transform-origin: bottom;
+  animation: bar-grow 580ms var(--ease) both;
+}
+.income-bar { background: var(--mint); }
+.expense-bar { background: var(--coral); }
+.bar-column small {
+  min-height: 22px;
+  padding-top: 6px;
+  font-size: 9.5px;
+  color: var(--subtle);
+  white-space: nowrap;
+  align-self: center;
+}
+
+.weekday-chart {
+  display: flex;
+  gap: 10px;
+  height: 204px;
+  align-items: flex-end;
+  padding-top: 12px;
+}
+.weekday-column {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+}
+.weekday-track {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  border-radius: 9px;
+  background: var(--track);
+  overflow: hidden;
+}
+.weekday-track span {
+  display: block;
+  width: 100%;
+  min-height: 3px;
+  border-radius: 9px;
+  background: var(--accent);
+  opacity: 0.65;
+  transform-origin: bottom;
+  animation: bar-grow 580ms var(--ease) both;
+}
+.weekday-column.peak .weekday-track span,
+.weekday-column:hover .weekday-track span {
+  opacity: 1;
+  background: var(--accent-gradient);
+}
+.weekday-column small { font-size: var(--text-xs); color: var(--muted); font-weight: 600; }
+
+.chart-readout {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-height: 30px;
+  margin-top: 8px;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.chart-readout strong { color: var(--ink); }
+
+/* Budget Pace Chart */
+.pace-chart { width: 100%; height: 180px; }
+.pace-target {
+  fill: none;
+  stroke: var(--subtle);
+  stroke-width: 1.8;
+  stroke-dasharray: 5 5;
+  vector-effect: non-scaling-stroke;
+}
+.pace-chart text { font-size: 10px; fill: var(--subtle); }
+.forecast-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  margin-top: var(--s-3);
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--line);
+}
+.forecast-strip span { font-size: var(--text-xs); color: var(--muted); }
+.forecast-strip strong { display: block; font-size: 19px; color: var(--ink); margin-top: 2px; }
+
+/* 12-week Spending Calendar Heatmap */
+.activity-grid {
+  display: grid;
+  grid-template-rows: repeat(7, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: var(--s-3);
+}
+.activity-cell {
+  width: 100%;
+  aspect-ratio: 1.15;
+  padding: 0;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+}
+.activity-cell:hover { outline: 2px solid var(--accent); outline-offset: 1px; }
+.level-0 { background: var(--track); }
+.level-1 { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.level-2 { background: color-mix(in srgb, var(--accent) 55%, transparent); }
+.level-3 { background: color-mix(in srgb, var(--accent) 80%, transparent); }
+.level-4 { background: var(--coral); }
+.activity-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  flex-wrap: wrap;
+  margin-top: var(--s-3);
+  font-size: 10.5px;
+  color: var(--subtle);
+}
+.heat-key { display: inline-flex; align-items: center; gap: 4px; }
+.heat-key i { width: 10px; height: 10px; border-radius: 3px; }
+.streak-meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: var(--s-4);
+  padding: 10px;
+  border-radius: var(--r-md);
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  text-align: center;
+}
+.streak-meta strong { display: block; font-size: 15px; font-weight: 750; color: var(--ink); }
+.streak-meta small { font-size: 10.5px; color: var(--muted); }
+
+/* Insights Toolbar & Deltas */
+.insights-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  margin-bottom: var(--s-4);
+  flex-wrap: wrap;
+}
+.range-row {
+  display: flex;
+  gap: var(--s-3);
+  margin-bottom: var(--s-4);
+}
+.range-row label { display: grid; gap: 5px; font-size: var(--text-xs); color: var(--muted); }
+.delta-info { flex: 1; min-width: 0; }
+.delta-info strong { display: block; font-size: var(--text-sm); font-weight: 650; }
+.delta-info small { font-size: var(--text-xs); color: var(--muted); }
+.delta-amount { text-align: right; font-size: var(--text-sm); font-weight: 700; white-space: nowrap; }

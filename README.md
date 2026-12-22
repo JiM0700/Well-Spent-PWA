@@ -36,20 +36,22 @@ The Vite build uses relative asset paths so it works at either a repository Page
 
 ## Existing data and backups
 
-The React app reads the same IndexedDB database (`well-spent-local`), store (`data`), and `vault` key as the previous PWA. It also reads the previous AES-GCM encrypted envelope. Do not clear site data during migration. The app is tied to its web origin, so use the same URL and browser profile to keep existing records.
+The React app reads the same IndexedDB database (`well-spent-local`), store (`data`), and `vault` key as the previous PWA. Passphrase encryption has been removed to keep the interface streamlined; if an older encrypted envelope (`well-spent-encrypted-v1`) is detected in IndexedDB, the app refuses to overwrite it and prompts you to reset the vault or restore an unencrypted JSON backup.
 
-Settings can export, share, and restore the iOS-compatible `well_spent_vault.json` format. Restore validates the whole file and asks before replacing existing records. Exported JSON backups are **not encrypted**, even when the on-device vault has a passphrase. Keep a private copy; clearing browser data removes local records.
+Settings can export and restore the iOS-compatible `well_spent_vault.json` format (preserving unknown fields, `sourceIdentifier`, custom categories, and Apple Cocoa epoch timestamps). Restore validates the whole file and asks before replacing existing records. Exported JSON backups are **not encrypted** — keep a private copy; clearing browser data removes local records.
 
-A passphrase encrypts the local IndexedDB vault with PBKDF2-SHA-256 and AES-256-GCM. The app locks on reload, when you choose **Lock now**, or after two minutes in a hidden tab. A lost passphrase cannot be recovered; reset the device vault and restore a JSON backup.
+## Customize
+
+Central configuration lives in `src/config/theme.js` (currency, locale, built-in categories, quick-amount presets, navigation screens, and 5 Samsung-inspired pop accent palettes: One Blue, Mint Pulse, Berry Pop, Iris Glow, Mango Pop). Modular design tokens and Aero glass styles live under `src/styles/`.
 
 ## Use
 
-The rebuilt interface has five screens: Overview, Transactions, Insights, Bills & subscriptions, and Settings. Use **Add transaction** to record an expense or income/refund. Amount, title, category, and date are presented together; notes and tags are optional. You can also paste a payment message and review its details before saving. Existing pending payment reviews remain available on Overview.
+The interface renders inside a Windows 7 Aero Glass workspace window with a bottom-docked Taskbar, Start Orb, two-column Start Menu popover, live System Tray clock, and five screens: Overview, Transactions, Insights, Bills, and Settings.
 
-Transactions supports search, category and direction filters, date periods, editing, and deletion with undo. Search all records with **⌘/Ctrl K**, or press **N** outside an input to add a transaction. Large ledgers load progressively.
+- **Overview** focuses on forward-looking telemetry: safe daily runway, burn pace index, savings rate / budget retained, fixed bills load, glossy budget progress bar, cycle-end forecast, budget runway, and fair like-for-like elapsed-period comparisons.
+- **Insights** provides non-redundant diagnostics: median vs mean skew, top category concentration, weekend intensity multiplier, largest outlier share, spending over time, category breakdown, cash flow, weekday averages, budget pace curve, 12-week spending heatmap with no-spend streaks, and biggest category movers.
+- **Transactions** supports search, category and direction filters, date periods, daily expense subtotals, editing, and deletion with undo. Search globally with **⌘/Ctrl K**, or press **N** outside an input to add an entry.
+- **Bills** tracks recurring monthly commitments and paid status. Marking a bill paid does not add a transaction; log its payment separately to include it in spending totals.
+- **Settings** contains budget and cycle controls, Aero Dark / Aero Light / System appearance, 5 live pop accent colors, custom categories, JSON backups, and local data deletion.
 
-Insights includes an interactive spending line, category ring, income/expense bars, weekday averages, a 12-week spending calendar, cumulative budget pace, and a cycle-end estimate. Forecasts use recorded spending to date. No-spend days mean days without recorded expenses. Current budget pace and the calendar show their own clearly labeled periods. Chart points support keyboard arrows and selection to filter the ledger.
-
-Bills track recurring monthly commitments and paid status. Marking a bill paid does not add a transaction; log its payment separately to include it in spending. Use **Start a new bill cycle** to reset paid statuses when needed.
-
-Settings contains budget and cycle controls, light/dark/automatic appearance, categories, JSON backups, encryption, and local data deletion. The app follows the system’s reduced motion preference. Notifications, vibration, and sound effects have been removed from the interface and runtime. Existing vault fields and backup formats remain compatible; the redesign does not migrate or seed records.
+Low-usage options (paste payment message capture, passphrase lock/encryption, notifications, vibration, and sound effects) have been removed from the interface and runtime. Existing vault fields and backup formats remain compatible.

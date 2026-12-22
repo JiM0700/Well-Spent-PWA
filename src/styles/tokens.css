@@ -1,0 +1,136 @@
+/**
+ * Design tokens — Apple consistency, Samsung pop colors, Windows 7 Aero glass.
+ *
+ * Customize spacing, radii, typography, and semantic colors here.
+ * Active pop accent variables (`--accent`, `--accent-hover`, `--accent-soft`,
+ * `--accent-glow`, `--accent-gradient`) are also updated dynamically by theme presets.
+ */
+
+:root {
+  /* Typography */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-base: 13.5px;
+  --text-md: 15px;
+  --text-lg: 17px;
+  --text-xl: 22px;
+  --text-2xl: clamp(26px, 2.6vw, 34px);
+  --text-hero: clamp(34px, 3.6vw, 46px);
+
+  /* Spacing scale (4px rhythm) */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+
+  /* Consistent radii */
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-xl: 20px;
+  --r-pill: 999px;
+
+  /* Control heights */
+  --h-sm: 34px;
+  --h-md: 40px;
+  --h-lg: 44px;
+  --taskbar-h: 56px;
+
+  /* Default pop accent (One Blue) */
+  --accent: #2b7fff;
+  --accent-hover: #4591ff;
+  --accent-soft: rgba(43, 127, 255, 0.16);
+  --accent-glow: rgba(43, 127, 255, 0.36);
+  --accent-gradient: linear-gradient(135deg, #2b7fff 0%, #38b6ff 100%);
+
+  /* Samsung-inspired semantic pop hues */
+  --mint: #00c896;
+  --mint-soft: rgba(0, 200, 150, 0.16);
+  --coral: #ff4769;
+  --coral-soft: rgba(255, 71, 105, 0.16);
+  --amber: #ff9f1a;
+  --amber-soft: rgba(255, 159, 26, 0.16);
+  --iris: #7c5cff;
+  --iris-soft: rgba(124, 92, 255, 0.16);
+  --sky: #00b4d8;
+  --sky-soft: rgba(0, 180, 216, 0.16);
+
+  /* Motion */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --spring: cubic-bezier(0.2, 0.85, 0.25, 1.12);
+  --t-fast: 150ms;
+  --t-med: 240ms;
+  --t-slow: 420ms;
+
+  /* Default surface palette: Obsidian Aero Dark */
+  color-scheme: dark;
+  --bg-base: #070a10;
+  --bg-wallpaper:
+    radial-gradient(ellipse 90% 60% at 50% -10%, rgba(43, 127, 255, 0.28), transparent 65%),
+    radial-gradient(ellipse 55% 45% at 15% 100%, rgba(0, 200, 150, 0.14), transparent 70%),
+    radial-gradient(ellipse 55% 45% at 85% 95%, rgba(124, 92, 255, 0.16), transparent 70%),
+    linear-gradient(180deg, #0b1120 0%, #070a10 55%, #06080d 100%);
+  --glass-window: rgba(13, 17, 26, 0.78);
+  --glass-titlebar: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 100%);
+  --glass-cmdbar: linear-gradient(180deg, rgba(26, 36, 56, 0.72) 0%, rgba(16, 22, 34, 0.78) 100%);
+  --glass-taskbar: rgba(10, 15, 26, 0.82);
+  --glass-popover: rgba(15, 20, 32, 0.94);
+  --surface: rgba(20, 26, 39, 0.86);
+  --surface-solid: #141a27;
+  --surface-subtle: rgba(255, 255, 255, 0.04);
+  --surface-hover: rgba(255, 255, 255, 0.08);
+  --input-bg: rgba(8, 11, 18, 0.72);
+  --track: rgba(255, 255, 255, 0.08);
+
+  --ink: #f4f7fc;
+  --ink-secondary: #c4cede;
+  --muted: #909db4;
+  --subtle: #66738c;
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.16);
+  --specular: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --shadow-window: 0 22px 60px rgba(0, 0, 0, 0.58), 0 0 0 1px rgba(255, 255, 255, 0.12);
+  --shadow-card: 0 6px 20px rgba(0, 0, 0, 0.24);
+  --shadow-popover: 0 24px 64px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.16);
+  --backdrop-modal: rgba(3, 6, 12, 0.68);
+  --on-accent: #ffffff;
+}
+
+/* Crystal Aero Light Theme */
+body.theme-light {
+  color-scheme: light;
+  --bg-base: #dce8f8;
+  --bg-wallpaper:
+    radial-gradient(ellipse 90% 60% at 50% -8%, rgba(43, 127, 255, 0.22), transparent 65%),
+    radial-gradient(ellipse 55% 45% at 12% 100%, rgba(0, 200, 150, 0.16), transparent 70%),
+    radial-gradient(ellipse 55% 45% at 88% 95%, rgba(124, 92, 255, 0.14), transparent 70%),
+    linear-gradient(180deg, #d7e7fb 0%, #e7eef8 52%, #dce5f2 100%);
+  --glass-window: rgba(255, 255, 255, 0.78);
+  --glass-titlebar: linear-gradient(180deg, rgba(255, 255, 255, 0.85) 0%, rgba(235, 243, 255, 0.55) 100%);
+  --glass-cmdbar: linear-gradient(180deg, rgba(238, 245, 255, 0.88) 0%, rgba(224, 236, 252, 0.86) 100%);
+  --glass-taskbar: rgba(238, 245, 255, 0.84);
+  --glass-popover: rgba(250, 252, 255, 0.96);
+  --surface: rgba(255, 255, 255, 0.92);
+  --surface-solid: #ffffff;
+  --surface-subtle: rgba(15, 23, 42, 0.04);
+  --surface-hover: rgba(43, 127, 255, 0.08);
+  --input-bg: #ffffff;
+  --track: rgba(15, 23, 42, 0.08);
+
+  --ink: #0f172a;
+  --ink-secondary: #2c384e;
+  --muted: #526078;
+  --subtle: #707f99;
+  --line: rgba(15, 23, 42, 0.09);
+  --line-strong: rgba(15, 23, 42, 0.16);
+  --specular: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --shadow-window: 0 20px 52px rgba(24, 52, 94, 0.16), 0 0 0 1px rgba(255, 255, 255, 0.85);
+  --shadow-card: 0 4px 16px rgba(24, 52, 94, 0.07);
+  --shadow-popover: 0 20px 52px rgba(24, 52, 94, 0.22), 0 0 0 1px rgba(255, 255, 255, 0.9);
+  --backdrop-modal: rgba(15, 28, 52, 0.34);
+  --on-accent: #ffffff;
+}

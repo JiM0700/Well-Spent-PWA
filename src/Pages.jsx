@@ -1,49 +1,616 @@
-import React,{useEffect,useMemo,useState} from 'react';
+/**
+ * Ledger, Recurring Bills, and Settings screens.
+ *
+ * Removed passphrase encryption and paste-capture UI to keep the experience
+ * crisp and focused. Added live Samsung pop accent customization in Settings.
+ */
+
+import React, { useEffect, useMemo, useState } from 'react';
+import { ACCENT_PRESETS } from './config/theme.js';
 import Icon from './Icons.jsx';
-import {CategoryIcon,CategorySelect,Empty,FormActions,Heading,Segmented,TransactionList} from './UI.jsx';
-import {Stat} from './Dashboard.jsx';
-import {AnimatedNumber,TiltCard} from './FX.jsx';
-import {billCategoryId,categories,category,categoryId,cents,dueDate,fmtDate,inRange,money,periodRange} from './vault.js';
+import {
+  AeroProgress,
+  CategoryIcon,
+  CategorySelect,
+  Empty,
+  FormActions,
+  Heading,
+  KpiCard,
+  Segmented,
+  TransactionList,
+} from './UI.jsx';
+import {
+  billCategoryId,
+  categories,
+  category,
+  categoryId,
+  cents,
+  dueDate,
+  fmtDate,
+  inRange,
+  money,
+  periodRange,
+} from './vault.js';
 
-export function Activity({vault,items,onAdd,onEdit,onDelete,initialQuery=''}) {
-  const [limit,setLimit]=useState(25);
-  const [query,setQuery]=useState(initialQuery),[categoryFilter,setCategory]=useState('all'),[direction,setDirection]=useState('all'),[period,setPeriod]=useState('All time');
-  const filtered=useMemo(()=>{
-    const range=period==='All time'?null:periodRange(vault,period);
-    return items.filter(t=>(!range||inRange(t,...range))&&(categoryFilter==='all'||categoryId(t)===categoryFilter)&&(direction==='all'||(direction==='expense'?t.isExpense===true:t.isExpense===false))&&[t.title,category(vault,categoryId(t)).name,t.notes,...(t.tags||[]),String(t.amount)].join(' ').toLowerCase().includes(query.toLowerCase().trim()));
-  },[items,vault,query,categoryFilter,direction,period]);
-  useEffect(()=>setLimit(25),[query,categoryFilter,direction,period]);
-  const expense=filtered.filter(t=>t.isExpense===true).reduce((s,t)=>s+cents(t.amount),0)/100;
-  const income=filtered.filter(t=>t.isExpense===false).reduce((s,t)=>s+cents(t.amount),0)/100;
-  const hasFilter=query||categoryFilter!=='all'||direction!=='all'||period!=='All time';
-  const clear=()=>{setQuery('');setCategory('all');setDirection('all');setPeriod('All time')};
-  return <><Heading kicker="YOUR MONEY, ONE MOMENT AT A TIME" title="The everyday details." description="Find, review, and organize every transaction."><button className="button neon-cta" onClick={onAdd}><Icon name="plus" size={18}/>Add transaction</button></Heading>
-    <section className="panel activity-workspace"><div className="activity-toolbar"><div className="search-input"><Icon name="search" size={19}/><input className="input" type="search" aria-label="Search transactions" placeholder="Search a title, category, note, or tag…" value={query} onChange={e=>setQuery(e.target.value)}/></div><select className="select" aria-label="Transaction period" value={period} onChange={e=>setPeriod(e.target.value)}>{['All time','Today','Week','Month','Quarter','Year'].map(p=><option key={p}>{p}</option>)}</select></div><div className="activity-filters"><Segmented label="Transaction type" options={[{value:'all',label:'All transactions'},{value:'expense',label:'Expenses'},{value:'income',label:'Income / refunds'}]} value={direction} onChange={setDirection}/><select className="select" aria-label="Filter by category" value={categoryFilter} onChange={e=>setCategory(e.target.value)}><option value="all">All categories</option>{categories(vault).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select>{hasFilter&&<button className="text-button" onClick={clear}>Reset filters</button>}</div><div className="activity-totals"><span><strong>{filtered.length}</strong> transactions</span><span>Out <strong>{money(expense)}</strong></span><span>In <strong className="positive">{money(income)}</strong></span></div><TransactionList vault={vault} items={filtered.slice(0,limit)} onEdit={onEdit} onDelete={onDelete} empty={hasFilter?'Try another search or reset your filters.':'Add a transaction to start your personal ledger.'}/>{filtered.length>limit&&<div className="load-more"><span>Showing {limit} of {filtered.length} transactions</span><button className="button secondary small" onClick={()=>setLimit(n=>n+25)}>Show 25 more <Icon name="plus" size={14}/></button></div>}</section>
-  </>;
+/** Full searchable & filterable transaction ledger. */
+export function Activity({ vault, items, onAdd, onEdit, onDelete, initialQuery = '' }) {
+  const [limit, setLimit] = useState(25);
+  const [query, setQuery] = useState(initialQuery);
+  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [direction, setDirection] = useState('all');
+  const [period, setPeriod] = useState('All time');
+
+  const filtered = useMemo(() => {
+    const range = period === 'All time' ? null : periodRange(vault, period);
+    const q = query.toLowerCase().trim();
+    return items.filter(tx => {
+      if (range && !inRange(tx, ...range)) return false;
+      if (categoryFilter !== 'all' && categoryId(tx) !== categoryFilter) return false;
+      if (direction === 'expense' && tx.isExpense !== true) return false;
+      if (direction === 'income' && tx.isExpense !== false) return false;
+      if (!q) return true;
+      const hay = [tx.title, category(vault, categoryId(tx)).name, tx.notes, ...(tx.tags || []), String(tx.amount)]
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [items, vault, query, categoryFilter, direction, period]);
+
+  useEffect(() => setLimit(25), [query, categoryFilter, direction, period]);
+
+  const expense = filtered.filter(t => t.isExpense === true).reduce((s, t) => s + cents(t.amount), 0) / 100;
+  const income = filtered.filter(t => t.isExpense === false).reduce((s, t) => s + cents(t.amount), 0) / 100;
+  const hasFilter = query || categoryFilter !== 'all' || direction !== 'all' || period !== 'All time';
+
+  const reset = () => {
+    setQuery('');
+    setCategoryFilter('all');
+    setDirection('all');
+    setPeriod('All time');
+  };
+
+  return (
+    <>
+      <Heading
+        kicker="Ledger · Full History"
+        title="Transactions"
+        description="Search, filter, edit, and organize every recorded entry."
+      >
+        <button type="button" className="button" onClick={onAdd}>
+          <Icon name="plus" size={17} />
+          Add transaction
+        </button>
+      </Heading>
+
+      <section className="panel">
+        <div className="toolbar-row">
+          <div className="search-field">
+            <Icon name="search" size={17} />
+            <input
+              className="input"
+              type="search"
+              aria-label="Search transactions"
+              placeholder="Search title, category, note, or tag…"
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+            />
+          </div>
+          <select
+            className="select"
+            style={{ width: 148 }}
+            aria-label="Transaction period"
+            value={period}
+            onChange={e => setPeriod(e.target.value)}
+          >
+            {['All time', 'Today', 'Week', 'Month', 'Quarter', 'Year'].map(opt => (
+              <option key={opt}>{opt}</option>
+            ))}
+          </select>
+        </div>
+
+        <div className="toolbar-row">
+          <Segmented
+            label="Transaction type"
+            options={[
+              { value: 'all', label: 'All' },
+              { value: 'expense', label: 'Expenses' },
+              { value: 'income', label: 'Income' },
+            ]}
+            value={direction}
+            onChange={setDirection}
+          />
+          <select
+            className="select"
+            style={{ maxWidth: 190 }}
+            aria-label="Filter by category"
+            value={categoryFilter}
+            onChange={e => setCategoryFilter(e.target.value)}
+          >
+            <option value="all">All categories</option>
+            {categories(vault).map(c => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          {hasFilter && (
+            <button type="button" className="text-button" onClick={reset}>
+              Reset filters
+            </button>
+          )}
+        </div>
+
+        <div className="summary-strip">
+          <span>
+            Showing<strong>{filtered.length}</strong>
+          </span>
+          <span>
+            Out<strong>{money(expense)}</strong>
+          </span>
+          <span>
+            In<strong className="positive">{money(income)}</strong>
+          </span>
+        </div>
+
+        <TransactionList
+          vault={vault}
+          items={filtered.slice(0, limit)}
+          onEdit={onEdit}
+          onDelete={onDelete}
+          empty={hasFilter ? 'Try adjusting or resetting your filters.' : 'Add your first transaction to begin.'}
+        />
+
+        {filtered.length > limit && (
+          <div className="load-more">
+            <span>
+              Showing {limit} of {filtered.length}
+            </span>
+            <button type="button" className="button secondary small" onClick={() => setLimit(n => n + 25)}>
+              Show 25 more
+            </button>
+          </div>
+        )}
+      </section>
+    </>
+  );
 }
 
-export function Bills({vault,onAdd,onEdit,onDelete,onPaid}) {
-  const [view,setView]=useState('all'),[query,setQuery]=useState('');
-  const bills=vault.recurringBills||[],total=bills.reduce((s,b)=>s+cents(b.amount),0)/100,paid=bills.filter(b=>b.isPaid).reduce((s,b)=>s+cents(b.amount),0)/100;
-  const paidCount=bills.filter(b=>b.isPaid).length,unpaidCount=bills.filter(b=>!b.isPaid).length;
-  const visible=bills.filter(b=>(view==='all'||(view==='paid'?b.isPaid:!b.isPaid))&&b.title.toLowerCase().includes(query.toLowerCase())).sort((a,b)=>Number(a.isPaid)-Number(b.isPaid)||dueDate(a)-dueDate(b));
-  return <><Heading kicker="MAKE SPACE FOR WHAT’S COMING" title="A little planning. A lot of calm." description="Your recurring commitments, together in one place."><button className="button neon-cta" onClick={onAdd}><Icon name="plus" size={18}/>Add a bill</button></Heading><div className="bills-summary"><TiltCard className="bill-hero prism-border" maxTilt={2.5}><span className="card-eyebrow">MONTHLY COMMITMENTS</span><strong><AnimatedNumber value={total} format={money}/></strong><span>{bills.length} recurring {bills.length===1?'bill':'bills'} · {money(total-paid)} still to pay</span><div className="bill-progress"><span style={{width:`${total?paid/total*100:0}%`}}/></div><small>{total?Math.round(paid/total*100):0}% marked paid this cycle</small></TiltCard><Stat index={0} label="Paid this cycle" value={<AnimatedNumber value={paid} format={money}/>} note={`${paidCount} ${paidCount===1?'bill':'bills'} taken care of`} icon="check" tone="mint-metric"/><Stat index={1} label="Still to pay" value={<AnimatedNumber value={total-paid} format={money}/>} note={`${unpaidCount} ${unpaidCount===1?'bill':'bills'} remaining`} icon="calendar" tone="peach-metric"/></div>
-    <section className="panel"><div className="panel-head"><div><span className="card-eyebrow">THE MONTHLY ROUTINE</span><h2>Bills & subscriptions</h2></div><Segmented label="Bill status" options={[{value:'all',label:'All'},{value:'unpaid',label:'To pay'},{value:'paid',label:'Paid'}]} value={view} onChange={setView}/></div><div className="search-input bill-search"><Icon name="search" size={18}/><input className="input" aria-label="Search bills" type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Find a bill…"/></div><div className="bill-list">{visible.length?visible.map(b=><div className={`bill-item ${b.isPaid?'is-paid':''}`} key={b.id}><CategoryIcon vault={vault} id={billCategoryId(b)}/><button className="bill-info" onClick={()=>onEdit(b.id)} aria-label={`Edit ${b.title}`}><strong>{b.title}</strong><small>{category(vault,billCategoryId(b)).name} · {b.isPaid?'Paid this cycle':`Due ${fmtDate(dueDate(b))}`}</small></button><strong className="bill-amount">{money(b.amount)}<small>per month</small></strong><button className={`paid-button ${b.isPaid?'checked':''}`} aria-pressed={b.isPaid} aria-label={`${b.isPaid?'Mark unpaid':'Mark paid'}: ${b.title}`} onClick={()=>onPaid(b)}><Icon name="check" size={15}/><span>{b.isPaid?'Paid':'Mark paid'}</span></button><button className="subtle-icon" aria-label={`Delete ${b.title}`} onClick={()=>onDelete(b)}><Icon name="close" size={16}/></button></div>):<Empty title={bills.length?'No bills in this view.':'Give your future self a little clarity.'} icon="calendar" action={!bills.length?'Add your first bill':undefined} onAction={onAdd}>{bills.length?'Try another status or search.':'Add rent, subscriptions, and other monthly commitments.'}</Empty>}</div><p className="field-help bill-footnote">Marking a bill paid tracks its status. Log the payment as a transaction to include it in spending totals. Reset paid bills when your next cycle begins.</p>{bills.some(b=>b.isPaid)&&<button className="text-button" onClick={()=>onPaid(null)}>Start a new bill cycle <Icon name="arrow" size={14}/></button>}</section>
-  </>;
+/** Recurring monthly bills & subscription tracker. */
+export function Bills({ vault, onAdd, onEdit, onDelete, onPaid }) {
+  const [view, setView] = useState('all');
+  const [query, setQuery] = useState('');
+
+  const bills = vault.recurringBills || [];
+  const total = bills.reduce((s, b) => s + cents(b.amount), 0) / 100;
+  const paid = bills.filter(b => b.isPaid).reduce((s, b) => s + cents(b.amount), 0) / 100;
+  const paidCount = bills.filter(b => b.isPaid).length;
+  const unpaidCount = bills.length - paidCount;
+
+  const visible = bills
+    .filter(
+      b =>
+        (view === 'all' || (view === 'paid' ? b.isPaid : !b.isPaid)) &&
+        b.title.toLowerCase().includes(query.toLowerCase())
+    )
+    .sort((a, b) => Number(a.isPaid) - Number(b.isPaid) || dueDate(a) - dueDate(b));
+
+  return (
+    <>
+      <Heading
+        kicker="Commitments · Monthly"
+        title="Bills & subscriptions"
+        description="Track fixed monthly outflows and cycle payment status."
+      >
+        <button type="button" className="button" onClick={onAdd}>
+          <Icon name="plus" size={17} />
+          Add bill
+        </button>
+      </Heading>
+
+      <div className="bills-summary">
+        <section className="panel bill-hero">
+          <span className="card-eyebrow">Monthly commitment</span>
+          <strong>{money(total)}</strong>
+          <span className="muted">
+            {bills.length} recurring {bills.length === 1 ? 'bill' : 'bills'} · {money(total - paid)} left to pay
+          </span>
+          <AeroProgress value={paid} max={total || 1} color="var(--mint)" label="Bills paid progress" />
+          <small className="muted">{total ? Math.round((paid / total) * 100) : 0}% marked paid</small>
+        </section>
+
+        <KpiCard
+          label="Paid this cycle"
+          value={money(paid)}
+          note={`${paidCount} ${paidCount === 1 ? 'bill' : 'bills'} settled`}
+          icon="check"
+          tone="mint"
+        />
+        <KpiCard
+          label="Still to pay"
+          value={money(total - paid)}
+          note={`${unpaidCount} ${unpaidCount === 1 ? 'bill' : 'bills'} remaining`}
+          icon="calendar"
+          tone="amber"
+        />
+      </div>
+
+      <section className="panel">
+        <div className="panel-head">
+          <div>
+            <span className="card-eyebrow">Monthly routine</span>
+            <h2>Upcoming commitments</h2>
+          </div>
+          <Segmented
+            label="Bill status"
+            options={[
+              { value: 'all', label: 'All' },
+              { value: 'unpaid', label: 'To pay' },
+              { value: 'paid', label: 'Paid' },
+            ]}
+            value={view}
+            onChange={setView}
+          />
+        </div>
+
+        <div className="search-field" style={{ maxWidth: 340, marginBottom: 12 }}>
+          <Icon name="search" size={16} />
+          <input
+            className="input"
+            type="search"
+            aria-label="Search bills"
+            placeholder="Find a bill…"
+            value={query}
+            onChange={e => setQuery(e.target.value)}
+          />
+        </div>
+
+        <div>
+          {visible.length ? (
+            visible.map(bill => (
+              <div className="bill-item" key={bill.id}>
+                <CategoryIcon vault={vault} id={billCategoryId(bill)} />
+                <button
+                  type="button"
+                  className="bill-info"
+                  onClick={() => onEdit(bill.id)}
+                  aria-label={`Edit ${bill.title}`}
+                >
+                  <strong>{bill.title}</strong>
+                  <small>
+                    {category(vault, billCategoryId(bill)).name} ·{' '}
+                    {bill.isPaid ? 'Paid this cycle' : `Due ${fmtDate(dueDate(bill))}`}
+                  </small>
+                </button>
+                <strong className="bill-amount">
+                  {money(bill.amount)}
+                  <small>/ month</small>
+                </strong>
+                <button
+                  type="button"
+                  className={`paid-toggle ${bill.isPaid ? 'checked' : ''}`}
+                  aria-pressed={bill.isPaid}
+                  onClick={() => onPaid(bill)}
+                >
+                  <Icon name="check" size={14} />
+                  {bill.isPaid ? 'Paid' : 'Mark paid'}
+                </button>
+                <button
+                  type="button"
+                  className="subtle-icon"
+                  aria-label={`Delete ${bill.title}`}
+                  onClick={() => onDelete(bill)}
+                >
+                  <Icon name="close" size={15} />
+                </button>
+              </div>
+            ))
+          ) : (
+            <Empty
+              title={bills.length ? 'No matching bills' : 'No bills added yet'}
+              icon="calendar"
+              action={!bills.length ? 'Add your first bill' : undefined}
+              onAction={onAdd}
+            >
+              {bills.length
+                ? 'Try changing status filter or search.'
+                : 'Track rent, internet, and recurring subscriptions.'}
+            </Empty>
+          )}
+        </div>
+
+        <p className="field-help" style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }}>
+          Marking a bill paid tracks its status only. Log the payment as a transaction to include it in spending totals.
+        </p>
+
+        {bills.some(b => b.isPaid) && (
+          <button type="button" className="text-button" style={{ marginTop: 8 }} onClick={() => onPaid(null)}>
+            Start new bill cycle <Icon name="arrow" size={14} />
+          </button>
+        )}
+      </section>
+    </>
+  );
 }
 
-function SettingSection({icon,title,description,children,warning=false}) {return <section className={`panel settings-section ${warning?'danger-section':''}`}><div className="settings-section-title"><span className="settings-icon"><Icon name={icon}/></span><div><h2>{title}</h2>{description&&<p>{description}</p>}</div></div>{children}</section>}
-
-export function Settings({vault,busy,protectedVault,onBudget,onTheme,onCategory,onDeleteCategory,onExport,onImport,onProtect,onLock,onErase}) {
-  return <><Heading kicker="A SPACE THAT WORKS FOR YOU" title="Make yourself at home." description="Your budget, your preferences, your peace of mind."/><div className="settings-grid"><div className="settings-stack">
-    <SettingSection icon="wallet" title="Your budget" description="A monthly plan that fits the way you live."><form key={`${vault.monthlyBudget}-${vault.cycleStartDay}`} onSubmit={e=>{e.preventDefault();onBudget(new FormData(e.currentTarget))}}><div className="form-grid"><div className="field"><label htmlFor="monthlyBudget">Monthly budget (₹)</label><input className="input" id="monthlyBudget" name="budget" type="number" min="0" max="999999999999" step="0.01" required defaultValue={vault.monthlyBudget}/></div><div className="field"><label htmlFor="cycleStart">Cycle starts on day</label><input className="input" id="cycleStart" name="day" type="number" min="1" max="28" required defaultValue={vault.cycleStartDay}/></div></div><p className="field-help">Your cycle runs from this day to the same day next month. Set the budget to zero to track spending without a limit.</p><button className="button secondary small" disabled={busy}>Save budget</button></form></SettingSection>
-    <SettingSection icon="sun" title="Appearance" description="Set the mood for your space."><div className="theme-options" role="group" aria-label="Appearance">{[{id:'light',icon:'sun',label:'Light'},{id:'dark',icon:'moon',label:'Dark'},{id:'system',icon:'settings',label:'Automatic'}].map(t=><button className={`theme-choice ${vault.appThemeMode===t.id?'selected':''}`} key={t.id} aria-pressed={vault.appThemeMode===t.id} onClick={()=>onTheme(t.id)} disabled={busy}><span className={`theme-preview ${t.id}`}><i/><i/><i/></span><span><Icon name={t.icon} size={16}/>{t.label}{vault.appThemeMode===t.id&&<Icon name="check" size={14}/>}</span></button>)}</div></SettingSection>
-    <SettingSection icon="bag" title="Categories" description="Keep your records organized in a way that makes sense to you."><div className="built-in-categories">{categories(vault).filter(c=>!(vault.customCategories||[]).some(x=>x.id===c.id)).map(c=><span key={c.id}><CategoryIcon vault={vault} id={c.id}/>{c.name}</span>)}</div>{(vault.customCategories||[]).map(c=><div className="category-manage" key={c.id}><CategoryIcon vault={vault} id={c.id}/><strong>{c.displayName||c.name}</strong><button className="text-button" onClick={()=>onCategory(c.id)}>Edit</button><button className="subtle-icon" onClick={()=>onDeleteCategory(c)} aria-label={`Delete category ${c.displayName||c.name}`}><Icon name="close" size={16}/></button></div>)}<button className="button secondary small" onClick={()=>onCategory()}><Icon name="plus" size={16}/>Add a category</button></SettingSection>
-    </div><div className="settings-stack"><SettingSection icon="shield" title="Your data, in your hands" description="Your records live on this device. Keep a backup for safekeeping."><div className="privacy-callout"><Icon name="shield" size={23}/><p>No accounts. No trackers. No cloud.<br/><strong>Just you and your money.</strong></p></div><div className="backup-actions"><button className="backup-action" onClick={onExport}><span className="backup-icon"><Icon name="download"/></span><span><strong>Export a backup</strong><small>Download your complete records as JSON</small></span><Icon name="chevron" size={17}/></button><label className="backup-action file-picker-label"><span className="backup-icon"><Icon name="up"/></span><span><strong>Restore a backup</strong><small>Import an existing Well Spent JSON file</small></span><Icon name="chevron" size={17}/><input className="file-picker-input" type="file" accept="application/json,.json,.txt" aria-label="Restore a backup" onChange={e=>{onImport(e.target.files?.[0]);e.target.value=''}}/></label></div><p className="field-help">Backups contain unencrypted financial records. Store them somewhere private. Clearing browser data removes the local vault.</p></SettingSection>
-    <SettingSection icon="lock" title="A little extra privacy" description={protectedVault?'Your vault is protected with a passphrase.':'Protect your local records with a passphrase.'}><div className="security-status"><span className={`status-dot ${protectedVault?'protected':''}`}/><span>{protectedVault?'Encryption is on':'Passphrase protection is off'}</span></div><p className="field-help">An encrypted vault locks on reload and after two minutes in a hidden tab. A lost passphrase cannot be recovered.</p><button className="button secondary small" disabled={busy} onClick={protectedVault?onLock:onProtect}><Icon name="lock" size={16}/>{protectedVault?'Lock vault':'Set a passphrase'}</button></SettingSection>
-    <SettingSection icon="close" title="Clear this device" description="Permanently remove this browser’s records and preferences." warning><button className="button danger small" onClick={onErase}>Delete all local data</button></SettingSection></div></div><div className="page-footnote"><Icon name="shield" size={14}/>Well Spent · A private place for your financial life.</div></>;
+function SettingsCard({ icon, title, description, children }) {
+  return (
+    <section className="panel">
+      <div className="settings-head">
+        <span className="settings-icon">
+          <Icon name={icon} size={18} />
+        </span>
+        <div>
+          <h2>{title}</h2>
+          {description && <p>{description}</p>}
+        </div>
+      </div>
+      {children}
+    </section>
+  );
 }
 
-export function BillForm({vault,item,busy,onClose,onSave}) {
-  return <form onSubmit={e=>{e.preventDefault();onSave(new FormData(e.currentTarget),item)}}><div className="form-grid"><div className="field full"><label htmlFor="billTitle">Bill or subscription</label><input className="input" id="billTitle" name="title" maxLength="100" required placeholder="Rent, internet, Netflix…" defaultValue={item?.title||''}/></div><div className="field"><label htmlFor="billAmount">Monthly amount (₹)</label><input className="input" id="billAmount" name="amount" type="number" inputMode="decimal" min="0.01" max="999999999999" step="0.01" required defaultValue={item?.amount??''}/></div><div className="field"><label htmlFor="billDue">Due on day</label><input className="input" id="billDue" name="dueDay" type="number" min="1" max="31" required defaultValue={item?.dueDay??1}/></div><div className="field full"><label htmlFor="billCategory">Category</label><CategorySelect vault={vault} value={item?billCategoryId(item):'utilities'} id="billCategory"/></div><div className="field full"><label className="check-label"><input type="checkbox" name="isPaid" defaultChecked={item?.isPaid||false}/><span>Already paid this cycle</span></label></div></div><FormActions busy={busy} onClose={onClose} label={item?'Save changes':'Add bill'}/></form>;
+/** Focused Settings screen with budget, appearance, pop accents, categories & JSON backups. */
+export function Settings({
+  vault,
+  busy,
+  accentId,
+  onAccent,
+  onBudget,
+  onTheme,
+  onCategory,
+  onDeleteCategory,
+  onExport,
+  onImport,
+  onErase,
+}) {
+  return (
+    <>
+      <Heading
+        kicker="Personalize · Control"
+        title="Settings"
+        description="Configure budget targets, Aero theme, pop accent colors, categories, and backups."
+      />
+
+      <div className="settings-grid">
+        <div className="settings-stack">
+          <SettingsCard icon="wallet" title="Budget & cycle" description="Set your monthly target and reset day.">
+            <form
+              key={`${vault.monthlyBudget}-${vault.cycleStartDay}`}
+              onSubmit={e => {
+                e.preventDefault();
+                onBudget(new FormData(e.currentTarget));
+              }}
+            >
+              <div className="form-grid">
+                <div className="field">
+                  <label htmlFor="monthlyBudget">Monthly budget (₹)</label>
+                  <input
+                    className="input"
+                    id="monthlyBudget"
+                    name="budget"
+                    type="number"
+                    min="0"
+                    max="999999999999"
+                    step="0.01"
+                    required
+                    defaultValue={vault.monthlyBudget}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="cycleStart">Cycle starts on day</label>
+                  <input
+                    className="input"
+                    id="cycleStart"
+                    name="day"
+                    type="number"
+                    min="1"
+                    max="28"
+                    required
+                    defaultValue={vault.cycleStartDay}
+                  />
+                </div>
+              </div>
+              <p className="field-help">Set budget to 0 to track spending without a cap.</p>
+              <button type="submit" className="button small" style={{ marginTop: 12 }} disabled={busy}>
+                Save budget
+              </button>
+            </form>
+          </SettingsCard>
+
+          <SettingsCard icon="sun" title="Appearance & pop color" description="Aero glass mode and vibrant accent.">
+            <div className="theme-grid" role="group" aria-label="Theme mode">
+              {[
+                { id: 'dark', label: 'Aero Dark' },
+                { id: 'light', label: 'Aero Light' },
+                { id: 'system', label: 'System' },
+              ].map(mode => (
+                <button
+                  type="button"
+                  key={mode.id}
+                  className={`theme-card ${vault.appThemeMode === mode.id ? 'selected' : ''}`}
+                  aria-pressed={vault.appThemeMode === mode.id}
+                  onClick={() => onTheme(mode.id)}
+                  disabled={busy}
+                >
+                  <span className={`theme-swatch ${mode.id}`} />
+                  <span>{mode.label}</span>
+                </button>
+              ))}
+            </div>
+
+            <div style={{ marginTop: 16 }}>
+              <span className="card-eyebrow" style={{ marginBottom: 8 }}>
+                Accent color
+              </span>
+              <div className="accent-grid" role="group" aria-label="Pop accent color">
+                {ACCENT_PRESETS.map(preset => (
+                  <button
+                    type="button"
+                    key={preset.id}
+                    className={`accent-tile ${accentId === preset.id ? 'selected' : ''}`}
+                    aria-pressed={accentId === preset.id}
+                    onClick={() => onAccent(preset.id)}
+                  >
+                    <span className="accent-dot" style={{ background: preset.gradient }} />
+                    <span>{preset.shortName || preset.name}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </SettingsCard>
+        </div>
+
+        <div className="settings-stack">
+          <SettingsCard icon="bag" title="Categories" description="Organize entries with custom names and colors.">
+            <div className="cat-pill-list">
+              {categories(vault)
+                .filter(c => !(vault.customCategories || []).some(x => x.id === c.id))
+                .map(c => (
+                  <span className="cat-pill" key={c.id}>
+                    <CategoryIcon vault={vault} id={c.id} />
+                    {c.name}
+                  </span>
+                ))}
+            </div>
+
+            {(vault.customCategories || []).map(c => (
+              <div className="cat-manage-row" key={c.id}>
+                <CategoryIcon vault={vault} id={c.id} />
+                <strong>{c.displayName || c.name}</strong>
+                <button type="button" className="text-button" onClick={() => onCategory(c.id)}>
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  className="subtle-icon"
+                  aria-label={`Delete category ${c.displayName || c.name}`}
+                  onClick={() => onDeleteCategory(c)}
+                >
+                  <Icon name="close" size={15} />
+                </button>
+              </div>
+            ))}
+
+            <button
+              type="button"
+              className="button secondary small"
+              style={{ marginTop: 10 }}
+              onClick={() => onCategory()}
+            >
+              <Icon name="plus" size={15} />
+              Add category
+            </button>
+          </SettingsCard>
+
+          <SettingsCard icon="shield" title="Local data & backup" description="All records remain private in this browser.">
+            <button type="button" className="backup-row" onClick={onExport}>
+              <span className="settings-icon">
+                <Icon name="download" size={17} />
+              </span>
+              <div>
+                <strong>Export JSON backup</strong>
+                <small>Download iOS-compatible well_spent_vault.json</small>
+              </div>
+              <Icon name="chevron" size={16} />
+            </button>
+
+            <label className="backup-row">
+              <span className="settings-icon">
+                <Icon name="upload" size={17} />
+              </span>
+              <div>
+                <strong>Restore JSON backup</strong>
+                <small>Validate and replace records from a saved file</small>
+              </div>
+              <Icon name="chevron" size={16} />
+              <input
+                className="file-input"
+                type="file"
+                accept="application/json,.json,.txt"
+                aria-label="Restore a backup"
+                onChange={e => {
+                  onImport(e.target.files?.[0]);
+                  e.target.value = '';
+                }}
+              />
+            </label>
+
+            <p className="field-help">Exported JSON files are unencrypted. Keep backups somewhere private.</p>
+          </SettingsCard>
+
+          <SettingsCard icon="trash" title="Clear device data" description="Permanently delete local transactions, bills, and preferences.">
+            <button type="button" className="button danger small" onClick={onErase}>
+              Delete all local data
+            </button>
+          </SettingsCard>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Add/Edit recurring bill form. */
+export function BillForm({ vault, item, busy, onClose, onSave }) {
+  return (
+    <form
+      onSubmit={e => {
+        e.preventDefault();
+        onSave(new FormData(e.currentTarget), item);
+      }}
+    >
+      <div className="form-grid">
+        <div className="field full">
+          <label htmlFor="billTitle">Bill or subscription</label>
+          <input
+            className="input"
+            id="billTitle"
+            name="title"
+            maxLength="100"
+            required
+            placeholder="Rent, internet, streaming…"
+            defaultValue={item?.title || ''}
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="billAmount">Monthly amount (₹)</label>
+          <input
+            className="input"
+            id="billAmount"
+            name="amount"
+            type="number"
+            inputMode="decimal"
+            min="0.01"
+            max="999999999999"
+            step="0.01"
+            required
+            defaultValue={item?.amount ?? ''}
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="billDue">Due day (1–31)</label>
+          <input
+            className="input"
+            id="billDue"
+            name="dueDay"
+            type="number"
+            min="1"
+            max="31"
+            required
+            defaultValue={item?.dueDay ?? 1}
+          />
+        </div>
+        <div className="field full">
+          <label htmlFor="billCategory">Category</label>
+          <CategorySelect vault={vault} value={item ? billCategoryId(item) : 'utilities'} id="billCategory" />
+        </div>
+        <div className="field full">
+          <label className="check-label">
+            <input type="checkbox" name="isPaid" defaultChecked={item?.isPaid || false} />
+            <span>Already paid this cycle</span>
+          </label>
+        </div>
+      </div>
+      <FormActions busy={busy} onClose={onClose} label={item ? 'Save changes' : 'Add bill'} />
+    </form>
+  );
 }
