@@ -2,7 +2,7 @@ import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import * as storage from './storage.js';
 import {billCategoryId,categories,categoryId,cents,clone,defaults,dueDate,dayDiff,exportData,fmtDate,money,parseCapture,prepareTransaction,transactions,uid,validateVault,vaultCategory} from './vault.js';
 import Icon from './Icons.jsx';
-import {Brand,Empty,FormActions,Heading,Modal,TransactionForm,TransactionList} from './UI.jsx';
+import {Brand,CategoryIcon,Empty,FormActions,Heading,Modal,TransactionForm,TransactionList} from './UI.jsx';
 import {SpendingChart} from './Charts.jsx';
 import {Insights,Overview} from './Dashboard.jsx';
 import {Activity,BillForm,Bills,Settings} from './Pages.jsx';
@@ -12,9 +12,14 @@ const PAGES=[{id:'home',label:'Overview',short:'Overview',icon:'home'},{id:'acti
 const initialPage=()=>PAGES.some(p=>p.id===location.hash.slice(1))?location.hash.slice(1):'home';
 
 function Search({vault,items,onEdit,onClose}) {
-  const [query,setQuery]=useState('');
-  const found=items.filter(t=>[t.title,categories(vault).find(c=>c.id===categoryId(t))?.name,t.notes,...(t.tags||[]),String(t.amount)].join(' ').toLowerCase().includes(query.toLowerCase().trim()));
-  return <><div className="search-input global-search-input"><Icon name="search"/><input className="input" data-autofocus type="search" aria-label="Search transactions" placeholder="A purchase, a note, a category…" value={query} onChange={e=>setQuery(e.target.value)}/><kbd>esc</kbd></div><div className="search-results">{found.slice(0,40).map(t=><button className="search-result" key={t.id} onClick={()=>onEdit(t.id)}><span className="search-result-icon"><Icon name={t.isExpense===false?'down':'up'} size={18}/></span><span><strong>{t.title}</strong><small>{fmtDate(t.dateMs,{day:'numeric',month:'short',year:'numeric'})}</small></span><strong className={t.isExpense===false?'positive':''}>{t.isExpense===false?'+':'−'}{money(t.amount)}</strong><Icon name="chevron" size={16}/></button>)}{!found.length&&<Empty title="No matches just yet.">Try a title, amount, category, note, or tag.</Empty>}</div><div className="search-footer"><span>{found.length} matching {found.length===1?'transaction':'transactions'}{found.length>40?' · showing the first 40':''}</span><button className="text-button" onClick={onClose}>Done</button></div></>;
+  const [query,setQuery]=useState(''),[band,setBand]=useState('all');
+  const found=items.filter(t=>{
+    if(band==='under500'&&t.amount>=500)return false;
+    if(band==='mid'&&(t.amount<500||t.amount>2000))return false;
+    if(band==='over2000'&&t.amount<=2000)return false;
+    return [t.title,categories(vault).find(c=>c.id===categoryId(t))?.name,t.notes,...(t.tags||[]),String(t.amount)].join(' ').toLowerCase().includes(query.toLowerCase().trim());
+  });
+  return <><div className="search-input global-search-input"><Icon name="search"/><input className="input" data-autofocus type="search" aria-label="Search transactions" placeholder="A purchase, a note, a category…" value={query} onChange={e=>setQuery(e.target.value)}/><kbd>esc</kbd></div><div className="search-bands" role="group" aria-label="Filter by amount">{[{id:'all',label:'Any amount'},{id:'under500',label:'Under ₹500'},{id:'mid',label:'₹500 – ₹2,000'},{id:'over2000',label:'Over ₹2,000'}].map(b=><button type="button" key={b.id} className={`filter-pill ${band===b.id?'active':''}`} aria-pressed={band===b.id} onClick={()=>setBand(b.id)}>{b.label}</button>)}</div><div className="search-results">{found.slice(0,40).map(t=><button className="search-result" key={t.id} onClick={()=>onEdit(t.id)}><CategoryIcon vault={vault} id={categoryId(t)}/><span><strong>{t.title}</strong><small>{categories(vault).find(c=>c.id===categoryId(t))?.name||'Other'} · {fmtDate(t.dateMs,{day:'numeric',month:'short',year:'numeric'})}</small></span><strong className={t.isExpense===false?'positive':''}>{t.isExpense===false?'+':'−'}{money(t.amount)}</strong><Icon name="chevron" size={16}/></button>)}{!found.length&&<Empty title="No matches just yet.">Try a title, amount, category, note, or tag.</Empty>}</div><div className="search-footer"><span>{found.length} matching {found.length===1?'transaction':'transactions'}{found.length>40?' · showing the first 40':''}</span><button className="text-button" onClick={onClose}>Done</button></div></>;
 }
 
 export default function App({bootstrapVault=null,bootstrapPage=null}={}) {
@@ -173,6 +178,7 @@ export default function App({bootstrapVault=null,bootstrapPage=null}={}) {
           </>}
         </div>
       </main>
+      {!locked&&<button className="mobile-fab" onClick={()=>open({type:'transaction'})} aria-label="Add transaction"><Icon name="plus" size={22}/></button>}
       {!locked&&<nav className="bottom-nav" aria-label="Mobile navigation">{PAGES.map(nav)}</nav>}
     </div>
     {toast&&!locked&&<div className="toast" role="status" aria-live="polite"><span className="toast-icon"><Icon name="check" size={17}/></span><span>{toast.message}</span>{toast.action&&<button onClick={toast.action.run}>{toast.action.label}</button>}<button className="toast-dismiss" onClick={()=>setToast(null)} aria-label="Dismiss message"><Icon name="close" size={15}/></button></div>}

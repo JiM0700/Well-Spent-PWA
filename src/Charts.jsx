@@ -10,13 +10,13 @@ export function CategoryChart({totals,total,selected='all',onSelect}) {
     <svg viewBox="0 0 180 180" className="donut" role="img" aria-label={total?`Category distribution, total ${money(total)}`:'No spending recorded'}>
       <circle cx="90" cy="90" r="70" fill="none" stroke="var(--track)" strokeWidth="17"/>
       {totals.map(c=>{const size=total?c.amount/total*100:0,start=offset;offset+=size;return <circle key={c.id} cx="90" cy="90" r="70" pathLength="100" fill="none" stroke={c.color} strokeWidth={active?.id===c.id?21:17} strokeDasharray={`${Math.max(0,size-.7)} ${100-Math.max(0,size-.7)}`} strokeDashoffset={-start} transform="rotate(-90 90 90)" className="donut-segment" opacity={active&&active.id!==c.id?'.3':1}/>})}
-    </svg><div className="donut-center"><span>{active?active.name:'Total spent'}</span><strong>{money(active?active.amount:total)}</strong><small>{active?`${Math.round(active.amount/total*100)}% of spending`:`${totals.length} categories`}</small></div>
+    </svg><div className="donut-center"><span>{active?active.name:'Total spent'}</span><strong>{money(active?active.amount:total)}</strong><small>{active?`${Math.round(active.amount/total*100)}% of spending`:`${totals.length} ${totals.length===1?'category':'categories'}`}</small></div>
     </div><div className="category-legend">{totals.length?totals.map(c=><button key={c.id} className={`legend-row ${selected===c.id?'selected':''}`} onMouseEnter={()=>setHover(c.id)} onMouseLeave={()=>setHover(null)} onFocus={()=>setHover(c.id)} onBlur={()=>setHover(null)} onClick={()=>onSelect?.(selected===c.id?'all':c.id)} aria-pressed={selected===c.id}><i style={{background:c.color}}/><span>{c.name}</span><strong>{money(c.amount)}</strong><small>{Math.round(c.amount/total*100)}%</small></button>):<div className="chart-empty"><Icon name="wallet" size={26}/><strong>A little clarity starts here.</strong><span>Add an expense to see where your money goes.</span></div>}</div></div>;
 }
 
 export function BudgetRing({used,budget,spent}) {
   const percent=budget>0?Math.round(used*100):0;
-  return <div className={`budget-ring ${used>1?'over-budget':''}`}><svg viewBox="0 0 116 116" role="img" aria-label={budget>0?`${percent}% of budget used`:'No budget set'}><circle cx="58" cy="58" r="48" className="ring-track"/><circle cx="58" cy="58" r="48" pathLength="100" strokeDasharray={`${Math.min(100,Math.max(0,percent))} 100`} transform="rotate(-90 58 58)" className="ring-fill"/></svg><div><strong>{budget>0?`${percent}%`:'—'}</strong><span>{budget>0?'used':'set a budget'}</span></div></div>;
+  return <div className={`budget-ring ${used>1?'over-budget':used>=0.8?'near-budget':''}`}><svg viewBox="0 0 116 116" role="img" aria-label={budget>0?`${percent}% of budget used`:'No budget set'}><circle cx="58" cy="58" r="48" className="ring-track"/><circle cx="58" cy="58" r="48" pathLength="100" strokeDasharray={`${Math.min(100,Math.max(0,percent))} 100`} transform="rotate(-90 58 58)" className="ring-fill"/></svg><div><strong>{budget>0?`${percent}%`:'—'}</strong><span>{budget>0?'used':'set a budget'}</span></div></div>;
 }
 
 export function CashFlowChart({buckets}) {
