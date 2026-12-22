@@ -1,6 +1,6 @@
 import {addDays,categories,category,categoryId,cents,cycle,dayDiff,inRange,localDate,outflow,startDay} from './vault.js';
 
-export const CHART_COLORS = ['#4079ee','#8b70e8','#36a99a','#eea750','#e47d96','#66a6d9','#ad8c68','#a8b65d','#98a2b3'];
+export const CHART_COLORS = ['#00f5d4','#ff2a85','#a855f7','#ffbe0b','#38bdf8','#ff6b35','#00f5a0','#fb7185','#818cf8'];
 
 export function summarize(items, start, end, now = new Date()) {
   const expenses = items.filter(t => t.isExpense === true);

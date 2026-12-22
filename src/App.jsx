@@ -3,6 +3,7 @@ import * as storage from './storage.js';
 import {billCategoryId,categories,categoryId,cents,clone,defaults,dueDate,dayDiff,exportData,fmtDate,money,parseCapture,prepareTransaction,transactions,uid,validateVault,vaultCategory} from './vault.js';
 import Icon from './Icons.jsx';
 import {Brand,CategoryIcon,Empty,FormActions,Heading,Modal,TransactionForm,TransactionList} from './UI.jsx';
+import {BurstOverlay,CosmicBackdrop} from './FX.jsx';
 import {SpendingChart} from './Charts.jsx';
 import {Insights,Overview} from './Dashboard.jsx';
 import {Activity,BillForm,Bills,Settings} from './Pages.jsx';
@@ -27,8 +28,10 @@ export default function App({bootstrapVault=null,bootstrapPage=null}={}) {
   const [ready,setReady]=useState(Boolean(bootstrapVault)),[locked,setLocked]=useState(false),[protectedVault,setProtected]=useState(false);
   const [page,setPage]=useState(bootstrapPage||initialPage),[modal,setModal]=useState(null),[busy,setBusy]=useState(false),busyRef=useRef(false);
   const [error,setError]=useState(''),[formError,setFormError]=useState(''),[toast,setToast]=useState(null),toastTimer=useRef(null);
+  const [burstId,setBurstId]=useState(0);
   const [horizon,setHorizon]=useState('Month'),[period,setPeriod]=useState('Month'),[start,setStart]=useState(''),[end,setEnd]=useState(''),[trendCat,setTrendCat]=useState('all'),[chartIndex,setChartIndex]=useState(null);
   const all=useMemo(()=>transactions(vault).sort((a,b)=>b.dateMs-a.dateMs),[vault]);
+  const triggerBurst=useCallback(()=>setBurstId(n=>n+1),[]);
   const notify=useCallback((message,action)=>{clearTimeout(toastTimer.current);setToast({message,action});toastTimer.current=setTimeout(()=>setToast(null),action?9000:4500)},[]);
   const close=useCallback(()=>{setModal(null);setFormError('')},[]);
   const open=useCallback(value=>{setFormError('');setModal(value)},[]);
@@ -51,7 +54,12 @@ export default function App({bootstrapVault=null,bootstrapPage=null}={}) {
   },[bootstrapVault,open,updateVault]);
   useEffect(()=>{
     const media=window.matchMedia?.('(prefers-color-scheme: dark)');
-    const apply=()=>{const dark=vault.appThemeMode==='dark'||vault.appThemeMode==='system'&&media?.matches;document.body.classList.toggle('theme-dark',dark);document.querySelector('meta[name="theme-color"]')?.setAttribute('content',dark?'#15171c':'#f5f6f8')};
+    const apply=()=>{
+      const light=vault.appThemeMode==='light'||(vault.appThemeMode==='system'&&media&&!media.matches);
+      document.body.classList.toggle('theme-light',Boolean(light));
+      document.body.classList.toggle('theme-dark',!light);
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content',light?'#f4f6fc':'#030307');
+    };
     apply();media?.addEventListener?.('change',apply);return()=>media?.removeEventListener?.('change',apply);
   },[vault.appThemeMode]);
   useEffect(()=>{if(!modal)return;const before=document.body.style.overflow;document.body.style.overflow='hidden';return()=>{document.body.style.overflow=before}},[modal]);
@@ -83,7 +91,7 @@ export default function App({bootstrapVault=null,bootstrapPage=null}={}) {
     if(prepared.duplicate){edit(prepared.duplicate.id);notify('This payment reference is already in your records.');return}
     const candidate=prepared.candidate;
     const saved=await commit(next=>({...next,expenses:[...next.expenses.filter(t=>t.id!==candidate.id),candidate],pendingCaptures:(next.pendingCaptures||[]).filter(p=>p.id!==prefill.pendingId)}),item?'Transaction updated.':'Transaction added.',{label:'View',run:()=>edit(candidate.id)});
-    if(saved)close();
+    if(saved){triggerBurst();close()}
   };
   const confirm=(title,description,label,run,danger=true)=>open({type:'confirm',title,description,label,run,danger});
   const deleteTransaction=id=>{
@@ -97,27 +105,28 @@ export default function App({bootstrapVault=null,bootstrapPage=null}={}) {
     const title=String(form.get('title')||'').trim(),amount=cents(form.get('amount'))/100,dueDay=Number(form.get('dueDay')),cat=String(form.get('category')||'');
     if(!title||!Number.isFinite(amount)||amount<=0||!Number.isInteger(dueDay)||dueDay<1||dueDay>31){setFormError('Enter a name, a positive amount, and a due day from 1 to 31.');return}
     const bill={...(item||{}),id:item?.id||uid(),title,amount,dueDay,category:vaultCategory(vaultRef.current,cat,item?.category),isPaid:form.has('isPaid')};
-    const saved=await commit(next=>({...next,recurringBills:[...next.recurringBills.filter(b=>b.id!==bill.id),bill]}),item?'Bill updated.':'Bill added.');if(saved)close();
+    const saved=await commit(next=>({...next,recurringBills:[...next.recurringBills.filter(b=>b.id!==bill.id),bill]}),item?'Bill updated.':'Bill added.');if(saved){triggerBurst();close()}
   };
   const deleteBill=b=>confirm('Remove this bill?',`“${b.title}” will be removed from recurring bills. Saved transactions are kept.`,'Remove bill',async()=>{if(await commit(next=>({...next,recurringBills:next.recurringBills.filter(x=>x.id!==b.id)}),'Bill removed.'))close()});
-  const markBill=b=>{
+  const markBill=async b=>{
     if(!b){confirm('Start a new bill cycle?','All recurring bills will be marked unpaid so you can track the next cycle.','Start new cycle',async()=>{if(await commit(next=>({...next,recurringBills:next.recurringBills.map(x=>({...x,isPaid:false}))}),'New bill cycle started.'))close()},false);return}
-    commit(next=>({...next,recurringBills:next.recurringBills.map(x=>x.id===b.id?{...x,isPaid:!b.isPaid}:x)}),b.isPaid?'Bill marked unpaid.':'One less thing. Bill marked paid.');
+    const ok=await commit(next=>({...next,recurringBills:next.recurringBills.map(x=>x.id===b.id?{...x,isPaid:!b.isPaid}:x)}),b.isPaid?'Bill marked unpaid.':'One less thing. Bill marked paid.');
+    if(ok&&!b.isPaid)triggerBurst();
   };
   const saveBudget=async form=>{
     const budget=Number(form.get('budget')),day=Number(form.get('day'));
     if(!Number.isFinite(budget)||budget<0||!Number.isInteger(day)||day<1||day>28){notify('Enter a valid budget and a cycle day from 1 to 28.');return}
-    await commit(next=>({...next,monthlyBudget:budget,cycleStartDay:day}),'Your budget is updated.');
+    if(await commit(next=>({...next,monthlyBudget:budget,cycleStartDay:day}),'Your budget is updated.'))triggerBurst();
   };
   const saveCategory=async(form,item)=>{
-    const name=String(form.get('name')||'').trim(),icon=String(form.get('icon')||'✦').trim()||'✦',color=String(form.get('color')||'#4079ee');
+    const name=String(form.get('name')||'').trim(),icon=String(form.get('icon')||'✦').trim()||'✦',color=String(form.get('color')||'#00f5d4');
     if(!name){setFormError('Give the category a name.');return}
     const c={...(item||{}),id:item?.id||uid(),displayName:name,sfSymbol:icon,colorHex:color,isCustom:true};
     const saved=await commit(next=>{
       next.customCategories=[...next.customCategories.filter(x=>x.id!==c.id),c];
       next.expenses=next.expenses.map(t=>categoryId(t)===c.id?{...t,category:vaultCategory(next,c.id,t.category)}:t);
       next.recurringBills=next.recurringBills.map(b=>billCategoryId(b)===c.id?{...b,category:vaultCategory(next,c.id,b.category)}:b);return next;
-    },item?'Category updated.':'Category added.');if(saved)close();
+    },item?'Category updated.':'Category added.');if(saved){triggerBurst();close()}
   };
   const deleteCategory=c=>confirm('Remove this category?',`“${c.displayName||c.name}” will be removed. Its transactions and bills will move to Other.`,'Remove category',async()=>{
     if(await commit(next=>({...next,customCategories:next.customCategories.filter(x=>x.id!==c.id),expenses:next.expenses.map(t=>categoryId(t)===c.id?{...t,category:'other'}:t),recurringBills:next.recurringBills.map(b=>billCategoryId(b)===c.id?{...b,category:'other'}:b)}),'Category removed.'))close();
@@ -128,7 +137,7 @@ export default function App({bootstrapVault=null,bootstrapPage=null}={}) {
   };
   const importFile=async file=>{
     if(!file)return;
-    try{const candidate=validateVault(JSON.parse(await file.text()));confirm('Restore this backup?',`${candidate.expenses.length} transactions and ${candidate.recurringBills.length} bills will replace this device’s vault. Export a backup first if you want to keep your current records.`,'Restore backup',async()=>{if(await commit({...candidate,pendingCaptures:[]},'Your backup is restored.'))close()})}
+    try{const candidate=validateVault(JSON.parse(await file.text()));confirm('Restore this backup?',`${candidate.expenses.length} transactions and ${candidate.recurringBills.length} bills will replace this device’s vault. Export a backup first if you want to keep your current records.`,'Restore backup',async()=>{if(await commit({...candidate,pendingCaptures:[]},'Your backup is restored.')){triggerBurst();close()}})}
     catch(e){open({type:'message',title:'This backup could not be opened.',description:e.message})}
   };
   const protect=async form=>{
@@ -136,7 +145,7 @@ export default function App({bootstrapVault=null,bootstrapPage=null}={}) {
     if(pass.length<12){setFormError('Use at least 12 characters.');return}
     if(pass!==String(form.get('confirm')||'')){setFormError('The passphrases don’t match.');return}
     if(busyRef.current)return;busyRef.current=true;setBusy(true);setFormError('');
-    try{await storage.protect(vaultRef.current,pass);setProtected(true);close();notify('Your local vault is now encrypted.')}
+    try{await storage.protect(vaultRef.current,pass);setProtected(true);triggerBurst();close();notify('Your local vault is now encrypted.')}
     catch(e){setFormError(`Could not protect the vault: ${e.message}`)}finally{busyRef.current=false;setBusy(false)}
   };
   const lock=async()=>{if(busyRef.current)return;try{await storage.lock();updateVault(defaults());setLocked(true);setModal(null);setToast(null);setError('')}catch(e){setError(e.message)}};
@@ -155,21 +164,24 @@ export default function App({bootstrapVault=null,bootstrapPage=null}={}) {
     if(!parsed.amount&&!parsed.title){setFormError('We couldn’t find an amount or merchant. You can add the transaction manually.');return}
     open({type:'transaction',prefill:{...parsed,notes:text}});
   };
+  const toggleTheme=()=>commit(next=>({...next,appThemeMode:next.appThemeMode==='light'?'dark':'light'}));
 
   const upcoming=(vault.recurringBills||[]).filter(b=>!b.isPaid&&dayDiff(new Date(),dueDate(b))<=7).sort((a,b)=>dueDate(a)-dueDate(b));
   const transactionItem=modal?.type==='transaction'&&modal.id?all.find(t=>t.id===modal.id):null;
   const billItem=modal?.type==='bill'?(vault.recurringBills||[]).find(b=>b.id===modal.id):null;
   const categoryItem=modal?.type==='category'?(vault.customCategories||[]).find(c=>c.id===modal.id):null;
   const nav=p=><button key={p.id} className={`nav-item ${page===p.id?'active':''}`} aria-current={page===p.id?'page':undefined} onClick={()=>navigate(p.id)}><Icon name={p.icon}/><span className="nav-word">{p.label}</span><span className="nav-short">{p.short}</span>{page===p.id&&<span className="nav-active-dot"/>}</button>;
-  if(!ready)return <div className="loading-screen"><Brand/><span className="loading-track"/><span>Opening your space…</span></div>;
+  if(!ready)return <div className="loading-screen"><CosmicBackdrop/><Brand/><span className="loading-track"/><span>Opening your space…</span></div>;
   return <>
+    <CosmicBackdrop/>
+    <BurstOverlay burstId={burstId}/>
     <div className="app-shell" inert={modal?true:undefined}>
       <a className="skip-link" href="#page-content">Skip to content</a>
-      <aside className="sidebar"><a className="brand" href="#home" onClick={e=>{e.preventDefault();navigate('home')}} aria-label="Well Spent home"><Brand/></a><div className="workspace-label"><span className="workspace-avatar">Y</span><span>Your personal space<small>A little more in control.</small></span><Icon name="chevron" size={14}/></div><span className="nav-section-label">WORKSPACE</span><nav className="nav-list" aria-label="Main navigation">{!locked&&PAGES.slice(0,3).map(nav)}</nav><span className="nav-section-label second-label">PLAN & PERSONALIZE</span><nav className="nav-list" aria-label="Planning and preferences">{!locked&&PAGES.slice(3).map(nav)}</nav><div className="sidebar-bottom"><div className="privacy-note"><span className="privacy-symbol"><Icon name="shield" size={24}/></span><strong>Just your business.</strong><p>Your data stays on this device.<br/>Always private. Always yours.</p>{!locked&&<button className="text-button" onClick={()=>navigate('settings')}>Your privacy <Icon name="arrow" size={14}/></button>}</div><div className="sidebar-foot"><span className="live-dot"/>PRIVATE BY DESIGN</div></div></aside>
-      <main className="main-content"><header className="topbar"><a className="mobile-brand" href="#home" onClick={e=>{e.preventDefault();navigate('home')}} aria-label="Well Spent home"><Brand/></a><div className="topbar-location">Your workspace<Icon name="chevron" size={12}/><strong>{PAGES.find(p=>p.id===page)?.label}</strong></div>{!locked&&<><button className="topbar-search" onClick={()=>open({type:'search'})} aria-label="Search all transactions"><Icon name="search" size={16}/><span>Find a transaction</span><kbd>⌘ K</kbd></button><span className="topbar-divider"/><span className="topbar-status"><span className="live-dot"/>{protectedVault?'Vault encrypted':'Saved on this device'}</span><button className="icon-button topbar-add" onClick={()=>open({type:'transaction'})} aria-label="Add transaction"><Icon name="plus" size={20}/></button></>}</header>
+      <aside className="sidebar"><a className="brand" href="#home" onClick={e=>{e.preventDefault();navigate('home')}} aria-label="Well Spent home"><Brand/></a><div className="workspace-label"><span className="workspace-avatar">Y</span><span>Your personal space<small>Hyper-local vault</small></span><Icon name="chevron" size={14}/></div><span className="nav-section-label">WORKSPACE</span><nav className="nav-list" aria-label="Main navigation">{!locked&&PAGES.slice(0,3).map(nav)}</nav><span className="nav-section-label second-label">PLAN & PERSONALIZE</span><nav className="nav-list" aria-label="Planning and preferences">{!locked&&PAGES.slice(3).map(nav)}</nav><div className="sidebar-bottom"><div className="privacy-note"><span className="privacy-symbol"><Icon name="shield" size={24}/></span><strong>Just your business.</strong><p>Your data stays on this device.<br/>Always private. Always yours.</p>{!locked&&<button className="text-button" onClick={()=>navigate('settings')}>Your privacy <Icon name="arrow" size={14}/></button>}</div><div className="sidebar-foot"><span className="live-dot"/>PRIVATE BY DESIGN</div></div></aside>
+      <main className="main-content"><header className="topbar"><a className="mobile-brand" href="#home" onClick={e=>{e.preventDefault();navigate('home')}} aria-label="Well Spent home"><Brand/></a><div className="topbar-location">Your workspace<Icon name="chevron" size={12}/><strong>{PAGES.find(p=>p.id===page)?.label}</strong></div>{!locked&&<><button className="topbar-search" onClick={()=>open({type:'search'})} aria-label="Search all transactions"><Icon name="search" size={16}/><span>Find a transaction</span><kbd>⌘ K</kbd></button><button className="icon-button theme-toggle-btn" onClick={toggleTheme} aria-label="Switch color theme" title="Toggle Obsidian / Prism theme"><Icon name={vault.appThemeMode==='light'?'moon':'sun'} size={17}/></button><span className="topbar-divider"/><span className="topbar-status"><span className="live-dot"/>{protectedVault?'Vault encrypted':'Saved on this device'}</span><button className="icon-button topbar-add" onClick={()=>open({type:'transaction'})} aria-label="Add transaction"><Icon name="plus" size={20}/></button></>}</header>
         {error&&<div className="notice warning storage-warning" role="alert"><Icon name="shield" size={20}/><span><strong>Your storage needs attention.</strong>{error}</span></div>}
         <div className="page-content" id="page-content" tabIndex="-1" key={locked?'locked':page}>
-          {locked?<section className="lock-card panel"><span className="lock-illustration"><Icon name="lock" size={30}/></span><span className="page-kicker">A MOMENT OF PRIVACY</span><h1>Welcome back.</h1><p>Your financial life is safely tucked away. Enter your passphrase to pick up where you left off.</p><form onSubmit={e=>{e.preventDefault();unlock(new FormData(e.currentTarget))}}><div className="field"><label htmlFor="unlockPassphrase">Your passphrase</label><input className="input" id="unlockPassphrase" name="passphrase" type="password" autoComplete="current-password" required autoFocus/></div>{formError&&<p className="form-error" role="alert">{formError}</p>}<button className="button" disabled={busy}><Icon name="lock" size={17}/>{busy?'Unlocking…':'Unlock your space'}</button></form><button className="text-button reset-vault" onClick={erase}>Lost your passphrase? Reset this vault</button></section>:<>
+          {locked?<section className="lock-card panel prism-border"><span className="lock-illustration"><Icon name="lock" size={30}/></span><span className="page-kicker">A MOMENT OF PRIVACY</span><h1>Welcome back.</h1><p>Your financial life is safely tucked away. Enter your passphrase to pick up where you left off.</p><form onSubmit={e=>{e.preventDefault();unlock(new FormData(e.currentTarget))}}><div className="field"><label htmlFor="unlockPassphrase">Your passphrase</label><input className="input" id="unlockPassphrase" name="passphrase" type="password" autoComplete="current-password" required autoFocus/></div>{formError&&<p className="form-error" role="alert">{formError}</p>}<button className="button neon-cta" disabled={busy}><Icon name="lock" size={17}/>{busy?'Unlocking…':'Unlock your space'}</button></form><button className="text-button reset-vault" onClick={erase}>Lost your passphrase? Reset this vault</button></section>:<>
           {page==='home'&&<Overview vault={vault} all={all} horizon={horizon} setHorizon={setHorizon} Heading={Heading} TransactionList={TransactionList} SpendingChart={SpendingChart} upcoming={upcoming} onAdd={()=>open({type:'transaction'})} onSearch={()=>navigate('activity')} onEdit={(id,p)=>id?edit(id):open({type:'transaction',prefill:{...p,pendingId:p.id}})} onDelete={deleteTransaction} onBills={()=>navigate('bills')} onTrends={(p,i)=>{setPeriod(p);setChartIndex(i);setTrendCat('all');navigate('trends')}} onBudget={()=>navigate('settings')} onCapture={()=>open({type:'capture'})} onDismiss={id=>commit(next=>({...next,pendingCaptures:(next.pendingCaptures||[]).filter(p=>p.id!==id)}),'Payment review dismissed.')}/>}
           {page==='activity'&&<Activity vault={vault} items={all} onAdd={()=>open({type:'transaction'})} onEdit={edit} onDelete={deleteTransaction}/>}
           {page==='trends'&&<Insights vault={vault} all={all} period={period} setPeriod={setPeriod} start={start} setStart={setStart} end={end} setEnd={setEnd} trendCat={trendCat} setTrendCat={setTrendCat} chartIndex={chartIndex} setChartIndex={setChartIndex} Heading={Heading} TransactionList={TransactionList} SpendingChart={SpendingChart} onEdit={edit} onDelete={deleteTransaction}/>}

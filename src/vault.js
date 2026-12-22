@@ -6,7 +6,7 @@ export const BUILT_INS = [
   {id:'housing',name:'Housing',icon:'⌂',color:'#80c7e9'}, {id:'investment',name:'Investment',icon:'↗',color:'#2c98cb'},
   {id:'other',name:'Other',icon:'·',color:'#8cb9d0'}
 ];
-export const defaults = () => ({expenses:[],pendingCaptures:[],monthlyBudget:50000,cycleStartDay:1,customCategories:[],summaryEnabled:false,summaryPeriod:'daily',recurringBills:[],appThemeMode:'system',biometricsEnabled:false,hapticsEnabled:true,soundsEnabled:true,summaryTime:'20:00',summaryDay:1});
+export const defaults = () => ({expenses:[],pendingCaptures:[],monthlyBudget:50000,cycleStartDay:1,customCategories:[],summaryEnabled:false,summaryPeriod:'daily',recurringBills:[],appThemeMode:'dark',biometricsEnabled:false,hapticsEnabled:true,soundsEnabled:true,summaryTime:'20:00',summaryDay:1});
 export const clone = value => JSON.parse(JSON.stringify(value));
 export const uid = () => crypto.randomUUID?.() || `ws-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 export const money = value => '₹'+Number(value||0).toLocaleString('en-IN',{maximumFractionDigits:2});
